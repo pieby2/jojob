@@ -636,6 +636,47 @@ body {
   margin-top: 2px;
 }
 
+.feed-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.feed-sort-pills {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-full);
+  padding: 3px;
+  gap: 3px;
+}
+
+.feed-sort-pill {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.feed-sort-pill:hover {
+  color: var(--text-primary);
+}
+
+.feed-sort-pill.active {
+  background: linear-gradient(135deg, #0284c7, #38bdf8);
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: 0 1px 6px rgba(2, 132, 199, 0.45);
+}
+
 /* ==========================================================================
    FILTER & RANKING TOOLBAR
    ========================================================================== */

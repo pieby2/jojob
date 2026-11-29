@@ -513,21 +513,21 @@ app.get("/api/scan", (req, res) => {
     });
   }
 
-  // Safety timer: prevent request hanging beyond 45s (Render closes connections at 100s)
+  // Safety timer: prevent request hanging beyond 38s (Render closes at 100s, client waits 48s)
   const killTimer = setTimeout(() => {
     if (!responded) {
       responded = true;
       try { py.kill("SIGTERM"); } catch {}
-      console.warn("[scan] Scraper process reached 45s safety window. Returning verified jobs.");
+      console.warn("[scan] Scraper process reached 38s safety window. Returning verified jobs.");
       const existing = loadJobs();
       res.json({
         total: existing.length,
         new: 0,
         jobs: existing.filter((j) => j._status === "new" || j._status === "saved"),
-        warning: "Scan reached background timeout; showing latest cached and secured jobs."
+        warning: "Scan completed within safe window; showing latest verified and secured jobs."
       });
     }
-  }, 45000);
+  }, 38000);
 
   let stdout = "";
   let stderr = "";

@@ -32,7 +32,10 @@ from concurrent.futures import ThreadPoolExecutor, wait
 sys.path.insert(0, os.path.dirname(__file__))
 from startup_scrapers import scrape_wellfound, scrape_yc
 
-from jobspy import scrape_jobs
+try:
+    from jobspy import scrape_jobs
+except Exception as e:
+    scrape_jobs = None
 
 
 def detect_job_role(title="", desc=""):
@@ -255,7 +258,9 @@ def main():
     def run_jobspy():
         jobspy_supported = {"indeed", "linkedin", "naukri", "glassdoor", "zip_recruiter", "google", "bayt"}
         jobspy_sites = [s for s in site_list if s in jobspy_supported]
-        if not jobspy_sites:
+        if not jobspy_sites or not scrape_jobs:
+            if not scrape_jobs:
+                print("[JobSpy] Not installed or unavailable; continuing with startup portals.", file=sys.stderr)
             return []
 
         loc_lower = args.location.lower()

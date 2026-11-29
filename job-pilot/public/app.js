@@ -6,7 +6,13 @@
 // --- Application State ---
 let allJobs = [];
 let trackedApplications = [];
-let currentSort = "exp-match"; // Default: Best Experience Match (0-2 yrs / Entry first!)
+let currentSort = (() => {
+  try {
+    return localStorage.getItem("job_pilot_sort_preference") || "posted-newest";
+  } catch {
+    return "posted-newest";
+  }
+})();
 let currentExpFilter = "all";   // "all", "entry", "mid", "senior"
 let currentRoleFilter = "all";  // "all", "Computer Vision", "Machine Learning", "Edge AI", etc.
 let currentTimeFilter = "all";  // "all", "24h", "3d", "7d"
@@ -494,9 +500,54 @@ function clearSearch() {
   applySortAndFilter();
 }
 
+function setSortFilter(sortKey) {
+  currentSort = sortKey;
+  try {
+    localStorage.setItem("job_pilot_sort_preference", sortKey);
+  } catch {}
+
+  const sortSelect = document.getElementById("job-sort-select");
+  if (sortSelect) sortSelect.value = sortKey;
+
+  document.querySelectorAll("[data-sort]").forEach((p) => {
+    p.classList.toggle("active", p.dataset.sort === sortKey);
+  });
+
+  document.querySelectorAll("[data-feedsort]").forEach((p) => {
+    p.classList.toggle("active", p.dataset.feedsort === sortKey);
+  });
+
+  const feedSub = document.getElementById("home-feed-sub");
+  if (feedSub) {
+    feedSub.textContent =
+      sortKey === "posted-newest"
+        ? "⚡ Showing jobs posted most recently on top to older on bottom. Click any card to launch the 4-step flow."
+        : "Ranked by experience match and date posted. Click any card to launch the 4-step flow.";
+  }
+
+  applySortAndFilter();
+  showToast(
+    sortKey === "posted-newest"
+      ? "⚡ Ordered by most recently posted on top"
+      : sortKey === "posted-oldest"
+      ? "⌛ Ordered by oldest posted on top"
+      : "🎯 Ordered by best experience match"
+  );
+}
+
 function applySortAndFilter() {
   const sortSelect = document.getElementById("job-sort-select");
-  if (sortSelect) currentSort = sortSelect.value;
+  if (sortSelect && sortSelect.value !== currentSort) {
+    sortSelect.value = currentSort;
+  }
+
+  document.querySelectorAll("[data-sort]").forEach((p) => {
+    p.classList.toggle("active", p.dataset.sort === currentSort);
+  });
+
+  document.querySelectorAll("[data-feedsort]").forEach((p) => {
+    p.classList.toggle("active", p.dataset.feedsort === currentSort);
+  });
 
   const searchInput = document.getElementById("job-search-input");
   searchQuery = searchInput ? searchInput.value.trim().toLowerCase() : "";
@@ -587,11 +638,21 @@ function applySortAndFilter() {
     }
 
     if (currentSort === "posted-newest") {
-      return getJobTimestamp(b) - getJobTimestamp(a);
+      const timeDiff = getJobTimestamp(b) - getJobTimestamp(a);
+      if (timeDiff !== 0) return timeDiff;
+      const scanA = a._scannedAt ? new Date(a._scannedAt).getTime() : 0;
+      const scanB = b._scannedAt ? new Date(b._scannedAt).getTime() : 0;
+      if (scanB !== scanA) return scanB - scanA;
+      return (b._id || "").localeCompare(a._id || "");
     }
 
     if (currentSort === "posted-oldest") {
-      return getJobTimestamp(a) - getJobTimestamp(b);
+      const timeDiff = getJobTimestamp(a) - getJobTimestamp(b);
+      if (timeDiff !== 0) return timeDiff;
+      const scanA = a._scannedAt ? new Date(a._scannedAt).getTime() : 0;
+      const scanB = b._scannedAt ? new Date(b._scannedAt).getTime() : 0;
+      if (scanA !== scanB) return scanA - scanB;
+      return (a._id || "").localeCompare(b._id || "");
     }
 
     if (currentSort === "company-az") {
@@ -2062,8 +2123,8 @@ async function scanJobs() {
   try {
     const res = await fetchWithRetry(
       `/api/scan?search=${encodeURIComponent(query)}&location=${encodeURIComponent(location)}&sites=${encodeURIComponent(sites)}&results=15`,
-      { timeoutMs: 42000 },
-      2,
+      { timeoutMs: 48000 },
+      1,
       1200
     );
     const data = await res.json();

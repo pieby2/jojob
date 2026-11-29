@@ -16,7 +16,7 @@
   <noscript>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   </noscript>
-  <link rel="stylesheet" href="/style.css?v=20261130a">
+  <link rel="stylesheet" href="/style.css?v=20261130c">
 </head>
 <body>
   <!-- Top Glass Header Navigation -->
@@ -216,9 +216,15 @@
         <div class="feed-header">
           <div>
             <h2>🔥 High-Match Job Opportunities (<span id="home-job-count">0</span>)</h2>
-            <p class="feed-sub">Ranked by experience match and date posted. Click any card to launch the 4-step flow.</p>
+            <p class="feed-sub" id="home-feed-sub">Ranked by experience match and date posted. Click any card to launch the 4-step flow.</p>
           </div>
-          <button class="btn btn-ghost btn-sm" onclick="refreshJobs()">↻ Refresh Feed</button>
+          <div class="feed-header-actions">
+            <div class="feed-sort-pills" role="radiogroup" aria-label="Sort Feed">
+              <button class="feed-sort-pill" data-feedsort="posted-newest" onclick="setSortFilter('posted-newest')">⚡ Most Recent</button>
+              <button class="feed-sort-pill active" data-feedsort="exp-match" onclick="setSortFilter('exp-match')">🎯 Best Fit</button>
+            </div>
+            <button class="btn btn-ghost btn-sm" onclick="refreshJobs()">↻ Refresh Feed</button>
+          </div>
         </div>
 
         <div id="home-jobs-list" class="jobs-list">
@@ -257,13 +263,13 @@
         <div class="ranking-row">
           <div class="ranking-select-group">
             <label class="sort-tag-label" for="job-sort-select">RANK JOBS BY:</label>
-            <select id="job-sort-select" class="ranking-dropdown" onchange="applySortAndFilter()">
+            <select id="job-sort-select" class="ranking-dropdown" onchange="setSortFilter(this.value)">
+              <option value="posted-newest">⚡ Date Posted: Most Recent on Top</option>
               <option value="exp-match" selected>🎯 Best Experience Match (0-2 yrs / Entry first)</option>
+              <option value="score-highest">⭐ Match Score: Highest First (career-ops rubric)</option>
               <option value="exp-asc">⏳ Experience: Lowest to Highest (0 to 10+ yrs)</option>
               <option value="exp-desc">⌛ Experience: Highest to Lowest (Senior first)</option>
-              <option value="score-highest">⭐ Match Score: Highest First (career-ops rubric)</option>
-              <option value="posted-newest">⚡ Date Posted: Newest First</option>
-              <option value="posted-oldest">⌛ Date Posted: Oldest First</option>
+              <option value="posted-oldest">⌛ Date Posted: Oldest on Top</option>
               <option value="company-az">🏢 Company Name: A to Z</option>
             </select>
           </div>
@@ -271,6 +277,17 @@
 
         <!-- Filter Pills Rows -->
         <div class="filter-pills-container">
+          <!-- Quick Sort / Order Filter Row -->
+          <div class="pill-group-row">
+            <span class="pill-group-label">SORT:</span>
+            <div class="pill-scroll-list sort-filter-pills">
+              <button class="filter-pill" data-sort="posted-newest" onclick="setSortFilter('posted-newest')">⚡ Most Recent (Newest on Top)</button>
+              <button class="filter-pill active" data-sort="exp-match" onclick="setSortFilter('exp-match')">🎯 Best Fit (0-2 yrs)</button>
+              <button class="filter-pill" data-sort="score-highest" onclick="setSortFilter('score-highest')">⭐ Match Score</button>
+              <button class="filter-pill" data-sort="exp-asc" onclick="setSortFilter('exp-asc')">⏳ Exp: Low to High</button>
+              <button class="filter-pill" data-sort="posted-oldest" onclick="setSortFilter('posted-oldest')">⌛ Oldest First</button>
+            </div>
+          </div>
           <!-- Experience Filter Row -->
           <div class="pill-group-row">
             <span class="pill-group-label">EXP:</span>
@@ -531,6 +548,6 @@
   <!-- Toast Notification Container -->
   <div id="toast-container" class="toast-container"></div>
 
-  <script src="/app.js?v=20261130a"></script>
+  <script src="/app.js?v=20261130c"></script>
 </body>
 </html>
