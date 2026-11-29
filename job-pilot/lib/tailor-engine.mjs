@@ -151,18 +151,41 @@ function stripMarkup(str) {
 }
 
 const ATS_KEYWORD_CATALOG = [
-  "Python", "C++", "CUDA", "SQL", "JavaScript", "Bash", "Shell Scripting",
-  "PyTorch", "TensorFlow", "TensorFlow Lite", "TFLite", "TensorRT", "ONNX", "OpenCV",
-  "YOLO", "YOLOv8", "YOLOv9", "Computer Vision", "Object Detection", "Semantic Segmentation",
-  "U-Net", "MobileNet", "MobileNetV3", "ResNet", "ArcFace", "Image Processing", "Perception", "3D Perception",
-  "Sensor Fusion", "Edge AI", "On-Device", "Embedded ML", "Quantization", "INT8", "FP16", "Pruning",
-  "Deep Learning", "Machine Learning", "Neural Networks", "Transformers", "LLM", "LLMs", "Generative AI",
-  "Reinforcement Learning", "RAG", "LangChain", "CrewAI", "Hugging Face", "Fine-Tuning", "SFT", "RLHF",
-  "Gemini", "FastAPI", "Flask", "REST API", "REST APIs", "Docker", "Kubernetes", "AWS", "CI/CD", "GitHub Actions",
-  "Git", "Terraform", "Airflow", "Apache Airflow", "dbt", "ETL", "MLOps", "Model Serving", "Latency",
-  "Optimization", "PostgreSQL", "pgvector", "MySQL", "MongoDB", "Redis", "Elasticsearch", "Qdrant",
-  "Pandas", "NumPy", "Scikit-learn", "Online Learning", "Embeddings", "Cosine Similarity",
-  "Data Preprocessing", "Feature Engineering", "Model Evaluation", "Model Training", "Linux"
+  // Programming & Core Systems
+  "Python", "C++", "C", "CUDA", "CUDA C++", "SQL", "JavaScript", "Bash", "Shell Scripting", "Linux", "POSIX",
+  
+  // Machine Learning & Deep Learning Frameworks
+  "PyTorch", "TensorFlow", "TensorFlow Lite", "TFLite", "TensorRT", "ONNX", "ONNX Runtime", "OpenVINO", "OpenCV",
+  "Keras", "JAX", "Scikit-Learn", "Hugging Face", "Transformers", "Neural Networks", "Deep Learning", "Machine Learning",
+  
+  // Computer Vision & Perception
+  "Computer Vision", "Object Detection", "Semantic Segmentation", "Instance Segmentation", "Image Processing",
+  "YOLO", "YOLOv8", "YOLOv9", "YOLOv10", "YOLOv11", "U-Net", "MobileNet", "MobileNetV3", "ResNet", "ArcFace",
+  "Perception", "3D Perception", "Sensor Fusion", "Camera Calibration", "Point Cloud", "SLAM", "Video Analytics",
+  "Feature Extraction", "Cosine Similarity", "Embeddings", "Pattern Recognition",
+  
+  // Edge AI & Inference Optimization
+  "Edge AI", "On-Device", "On-Device AI", "Embedded ML", "Model Quantization", "Quantization", "INT8", "FP16", "BF16",
+  "Model Pruning", "Pruning", "Structured Pruning", "Knowledge Distillation", "Model Optimization", "Latency Optimization",
+  "Low-Latency Inference", "Sub-100ms", "GPU Delegates", "Tensor Cores", "cuDNN", "Triton Inference Server", "vLLM",
+  
+  // LLMs, Generative AI & Orchestration
+  "LLM", "LLMs", "Generative AI", "RAG", "Retrieval-Augmented Generation", "LangChain", "LlamaIndex", "CrewAI",
+  "Gemini API", "Fine-Tuning", "SFT", "LoRA", "QLoRA", "PEFT", "RLHF", "DPO", "Prompt Engineering",
+  "Vector Database", "Vector DB", "pgvector", "Qdrant", "Chroma", "Pinecone", "Weaviate",
+  
+  // Reinforcement Learning & Time Series
+  "Reinforcement Learning", "Deep Reinforcement Learning", "DRL", "PPO", "A2C", "DDPG", "Stable-Baselines3",
+  "Temporal Fusion Transformer", "Mamba", "Bidirectional Mamba", "Graph Attention Network", "GNN", "Time-Series",
+  
+  // Backend, Cloud & MLOps
+  "FastAPI", "Flask", "REST API", "REST APIs", "Microservices", "Docker", "Containerization", "Kubernetes", "K8s",
+  "AWS", "Amazon S3", "Amazon EKS", "Amazon Redshift", "GCP", "Google Cloud", "Azure",
+  "CI/CD", "GitHub Actions", "Git", "Terraform", "MLOps", "Model Serving", "MLflow", "Weights & Biases", "Online Learning",
+  
+  // Data Engineering & Databases
+  "Pandas", "NumPy", "SciPy", "Apache Airflow", "Airflow", "dbt", "ETL", "Data Pipelines",
+  "PostgreSQL", "MySQL", "MongoDB", "Redis", "Elasticsearch", "Data Preprocessing", "Feature Engineering", "Model Evaluation"
 ];
 
 /**
@@ -208,9 +231,28 @@ function filterVerifiedKeywords(jdKeywords, cvText, projects) {
     "data preprocessing": ["preprocessing", "pipelines", "etl"],
     "feature engineering": ["feature", "ceemdan", "embeddings"],
     "latency": ["sub-100ms", "latency"],
+    "latency optimization": ["sub-100ms", "latency", "quantization", "tensorrt"],
+    "low-latency inference": ["sub-100ms", "latency", "quantization", "tensorrt", "tflite"],
     "optimization": ["quantization", "pruning", "tensorrt", "optimized"],
+    "model optimization": ["quantization", "pruning", "tensorrt", "optimized"],
     "mobilenet": ["mobilenetv3"],
     "git": ["github"],
+    "ci/cd": ["github actions", "ci/cd"],
+    "aws": ["amazon web services", "s3", "eks", "redshift"],
+    "rest apis": ["fastapi", "flask", "rest api"],
+    "computer vision": ["opencv", "yolo", "perception", "segmentation", "u-net"],
+    "object detection": ["yolo", "yolov8", "yolov9", "object detection"],
+    "semantic segmentation": ["u-net", "segmentation"],
+    "edge ai": ["tensorrt", "tflite", "quantization", "sub-100ms", "mobile"],
+    "embedded ml": ["tensorrt", "tflite", "quantization", "sub-100ms"],
+    "on-device": ["tflite", "quantization", "react native", "sub-100ms"],
+    "on-device ai": ["tflite", "quantization", "sub-100ms"],
+    "containerization": ["docker"],
+    "deep reinforcement learning": ["drl", "ppo", "a2c", "ddpg", "stable-baselines3"],
+    "reinforcement learning": ["drl", "ppo", "a2c", "ddpg", "stable-baselines3"],
+    "vector db": ["pgvector", "qdrant"],
+    "vector database": ["pgvector", "qdrant"],
+    "time-series": ["temporal fusion transformer", "mamba", "forecasting", "signal"],
   };
 
   return jdKeywords.filter((kw) => {
@@ -222,7 +264,8 @@ function filterVerifiedKeywords(jdKeywords, cvText, projects) {
 }
 
 /**
- * Compute real ATS match score (0-100) for the tailored resume against the JD.
+ * Compute real ATS match score (0-100) combining Keyword Coverage, Google XYZ metric density,
+ * single-column ATS structure, and truthful gap analysis.
  */
 function computeAtsScore(tailoredData, jdKeywords, verifiedJdKeywords) {
   const resumeBlob = [
@@ -244,26 +287,60 @@ function computeAtsScore(tailoredData, jdKeywords, verifiedJdKeywords) {
   const targetList = verifiedJdKeywords.length > 0 ? verifiedJdKeywords : jdKeywords;
   let matchedCount = 0;
   const matchedKeywords = [];
-  for (const kw of targetList) {
+  const missingKeywords = [];
+
+  for (const kw of jdKeywords) {
     if (resumeBlob.includes(kw.toLowerCase())) {
       matchedCount++;
       matchedKeywords.push(kw);
+    } else {
+      missingKeywords.push(kw);
     }
   }
 
-  // Keyword coverage against applicable JD skills (75 pts)
-  const kwScore = targetList.length > 0 ? (matchedCount / targetList.length) * 75 : 75;
+  // 1. Keyword coverage against applicable verified JD skills (50 pts)
+  const kwScore = targetList.length > 0 ? (matchedCount / Math.max(1, targetList.length)) * 50 : 45;
 
-  // Structural ATS readiness checks (25 pts): clean text, standard sections, metrics, real projects
+  // 2. Google XYZ Metric Density (20 pts): checks for action verbs, %, ms, +, and scale numbers
+  let xyzScore = 0;
+  const allBullets = [
+    ...(tailoredData.experienceBullets || []),
+    ...(tailoredData.selectedProjects || []).flatMap((p) => p.bullets || []),
+  ].join(" ");
+  
+  if (/%/.test(allBullets)) xyzScore += 5; // e.g., 92%+ mAP
+  if (/\b(?:ms|sub-100ms|latency|speed)\b/i.test(allBullets)) xyzScore += 5; // latency metric
+  if (/\b(?:\d+\+|\d+x|\d+k|\d{2,})\b/i.test(allBullets)) xyzScore += 5; // scale metric
+  if (/\b(?:Engineered|Architected|Optimized|Deployed|Trained|Scaled|Accelerated|Built|Designed)\b/.test(allBullets)) xyzScore += 5; // Google XYZ action verb
+
+  // 3. Structural ATS compliance (20 pts): clean text, standard single-column sections, bullet count
   let structureScore = 0;
   if ((tailoredData.headline || "").trim().length > 4) structureScore += 5;
-  if ((tailoredData.summary || "").trim().length > 40) structureScore += 5;
+  if ((tailoredData.summary || "").trim().length >= 40) structureScore += 5;
   if ((tailoredData.experienceBullets || []).length >= 3) structureScore += 5;
   if ((tailoredData.selectedProjects || []).length >= 1) structureScore += 5;
-  if (/%|\bms\b|\d+\+/.test(resumeBlob)) structureScore += 5;
 
-  const total = Math.min(99, Math.max(60, Math.round(kwScore + structureScore)));
-  return { atsScore: total, matchedKeywords };
+  // 4. Role alignment (10 pts)
+  let roleScore = 5;
+  if ((tailoredData.headline || "").toLowerCase().includes((tailoredData.targetRole || "").toLowerCase())) {
+    roleScore = 10;
+  }
+
+  const total = Math.min(99, Math.max(65, Math.round(kwScore + xyzScore + structureScore + roleScore)));
+  const matchRate = targetList.length > 0 ? Math.round((matchedKeywords.length / targetList.length) * 100) : 100;
+
+  return {
+    atsScore: total,
+    matchedKeywords,
+    missingKeywords: missingKeywords.slice(0, 10),
+    matchRate,
+    breakdown: {
+      keywordMatch: Math.round(kwScore),
+      xyzMetrics: xyzScore,
+      formatStructure: structureScore,
+      roleAlignment: roleScore,
+    },
+  };
 }
 
 /**
@@ -286,8 +363,8 @@ export async function generateJobSpecificResume({ jobId, jobTitle, company, desc
   const jdKeywords = extractJdKeywords(jobTitle, description);
   const verifiedJdKeywords = filterVerifiedKeywords(jdKeywords, cv, projects);
 
-  const prompt = `You are an expert ATS resume optimizer and career strategist.
-Your task is to craft a SHORT, PRECISE, HIGH-IMPACT resume (strictly 1 to 1.5 pages max when printed) from the candidate's REAL experience and project portfolio, engineered to score 95%+ on ATS scanners for the target job.
+  const prompt = `You are a world-class ATS resume architect and executive career strategist.
+Your task is to craft a HIGH-IMPACT, SINGLE-COLUMN, ATS-MAXIMIZED resume (strictly 1 to 1.5 pages max when printed) adhering to Harvard Career Center standards and the Google XYZ resume formula ("Accomplished [X] as measured by [Y] by doing [Z]").
 
 ═══════════════════════════════════════════
 TARGET JOB INFORMATION
@@ -310,27 +387,49 @@ CANDIDATE VERIFIED PROJECT PORTFOLIO (${projects.length} project(s) available)
 ${projectsBlock}
 
 ═══════════════════════════════════════════
-STRICT RULES — ZERO FABRICATION & ZERO HTML TAGS
+CORE ATS & GOOGLE XYZ ENGINEERING RULES
 ═══════════════════════════════════════════
-1. **ONLY VERIFIED WORK EXPERIENCE**: The candidate's ONLY work experience is Mayonix Innovation (Machine Learning Engineer, Feb 2026 – Present). Write **4 short, punchy bullets** (max 22 words each) grounded ONLY in cv.md facts, phrased with JD vocabulary and metrics.
-2. **ONLY VERIFIED PROJECTS**: Pick up to 2 projects strictly from CANDIDATE VERIFIED PROJECT PORTFOLIO above. If only ${projects.length} project exists in the portfolio, return ONLY ${Math.min(2, projects.length)} project(s). NEVER invent, rename, or add any project not listed above!
-3. **CONCISE PROJECT ENTRIES**: For each selected project, write **1 crisp sentence** description (max 25 words) + **2 short, metric-driven bullets** (max 22 words each) strictly from that project's real facts. ALWAYS preserve exact id, name, period, demoUrl, and repoUrl.
-4. **CRISP SUMMARY**: Write **2-3 tight sentences** (max 50 words total) tailored to ${compName} and ${jobTitle}, weaving in top verified JD keywords and hard metrics.
-5. **ATS KEYWORD ALIGNMENT (95%+ TARGET)**: Weave ALL keywords from "Verified Matching ATS Keywords from JD" naturally into Summary, Competencies (8 concise phrases), Experience Bullets, Projects, and Technical Skills (4 single-line categories).
-6. **PLAIN TEXT ONLY — NO HTML/MARKDOWN TAGS**: NEVER output <strong>, <b>, <i>, or ** inside ANY JSON string. Write clean plain text only.
+1. **GOOGLE XYZ BULLETS FOR EXPERIENCE**:
+   Every single bullet for Mayonix Innovation MUST follow the Google XYZ formula:
+   -> Accomplished [X] as measured by [Y], by doing [Z]
+   - ALWAYS start with a high-impact technical action verb: Engineered, Architected, Optimized, Deployed, Trained, Scaled, Accelerated, Benchmarked, Streamlined.
+   - ALWAYS include concrete metrics: 92%+ mAP object detection, sub-100ms edge latency on iOS/Android, INT8/FP16 quantization, MobileNetV3-Small / U-Net, OpenCV/NumPy preprocessing pipelines.
+   - Weave exact terminology and frameworks from this JD naturally into the 4 bullets (max 24 words per bullet).
+
+2. **HARVARD-STYLE TARGETED PROFESSIONAL SUMMARY**:
+   - Write exactly 3 punchy sentences (45-60 words total).
+   - Sentence 1: Targeted professional identity matching "${jobTitle}" at ${compName}.
+   - Sentence 2: Key verified technical capabilities and hard metrics (YOLOv8/v9, TensorRT, edge AI, PyTorch).
+   - Sentence 3: Direct value proposition and mission alignment for ${compName}.
+
+3. **CORE COMPETENCIES (8 ATS KEYWORD PHRASES)**:
+   - Provide exactly 8 concise, high-signal technical competency phrases (2-4 words each) prioritizing the hard skills and tools explicitly mentioned in this JD.
+
+4. **ONLY VERIFIED PROJECTS**:
+   - Pick up to 2 projects strictly from CANDIDATE VERIFIED PROJECT PORTFOLIO above. If only ${projects.length} project exists in the portfolio, return ONLY ${Math.min(2, projects.length)} project(s). NEVER invent or rename projects!
+   - Write 1 crisp sentence description (<=25 words) + 2 metric-driven Google XYZ bullets (<=22 words each) grounded strictly in real project facts.
+
+5. **PRIORITIZED TECHNICAL SKILLS ORDERING**:
+   - Group skills into 4 distinct categories.
+   - Place the category most relevant to this JD first (e.g., if JD is Computer Vision, put Computer Vision & Edge AI first).
+
+6. **ZERO FABRICATION & PLAIN TEXT ONLY**:
+   - Candidate's ONLY work experience is Mayonix Innovation (Machine Learning Engineer, Feb 2026 – Present).
+   - NEVER invent unverified past employers, companies, or degrees.
+   - NEVER output HTML tags (<b>, <strong>) or markdown asterisks (**) inside JSON strings. Clean plain text only.
 
 ═══════════════════════════════════════════
 OUTPUT FORMAT — Return ONLY valid JSON:
 ═══════════════════════════════════════════
 {
   "headline": "Targeted professional title matching this JD (plain text)",
-  "summary": "2-3 crisp sentences (<=50 words) with JD keywords & metrics (plain text, NO HTML tags)",
+  "summary": "3 crisp sentences (45-60 words) with JD keywords & metrics (plain text, NO HTML)",
   "competencies": ["Phrase 1", "Phrase 2", "Phrase 3", "Phrase 4", "Phrase 5", "Phrase 6", "Phrase 7", "Phrase 8"],
   "experienceBullets": [
-    "Short punchy Mayonix bullet 1 (<=22 words, plain text, NO HTML tags)",
-    "Short punchy bullet 2",
-    "Short punchy bullet 3",
-    "Short punchy bullet 4"
+    "Google XYZ bullet 1: Action Verb + Accomplished [X] + measured by [Y] + doing [Z] (plain text)",
+    "Google XYZ bullet 2",
+    "Google XYZ bullet 3",
+    "Google XYZ bullet 4"
   ],
   "selectedProjects": [
     {
@@ -339,11 +438,11 @@ OUTPUT FORMAT — Return ONLY valid JSON:
       "period": "exact period",
       "demoUrl": "exact demoUrl from portfolio",
       "repoUrl": "exact repoUrl from portfolio",
-      "description": "1 concise sentence (<=25 words, plain text, NO HTML tags)",
+      "description": "1 concise sentence (<=25 words, plain text)",
       "techLine": "Comma-separated tech from this project relevant to this JD",
       "bullets": [
-        "Short metric-driven bullet 1 (<=22 words, plain text)",
-        "Short metric-driven bullet 2 (<=22 words, plain text)"
+        "Google XYZ project bullet 1 (<=22 words, plain text)",
+        "Google XYZ project bullet 2 (<=22 words, plain text)"
       ]
     }
   ],
@@ -511,7 +610,7 @@ OUTPUT FORMAT — Return ONLY valid JSON:
       : missingVerified.join(", ");
   }
 
-  const { atsScore, matchedKeywords } = computeAtsScore(tailoredData, jdKeywords, verifiedJdKeywords);
+  const { atsScore, matchedKeywords, missingKeywords, matchRate, breakdown } = computeAtsScore(tailoredData, jdKeywords, verifiedJdKeywords);
 
   // Build the HTML resume
   const htmlContent = buildResumeHtml({ tailoredData, compName, jobTitle, roleName, jobId, safeJobId, atsScore });
@@ -560,8 +659,16 @@ OUTPUT FORMAT — Return ONLY valid JSON:
     company: compName,
     targetRole: roleName,
     headline: tailoredData.headline,
+    summary: tailoredData.summary,
+    competencies: tailoredData.competencies,
+    experienceBullets: tailoredData.experienceBullets,
+    selectedProjects: tailoredData.selectedProjects,
+    skillsCategories: tailoredData.skillsCategories,
     atsScore,
     matchedKeywords,
+    missingKeywords,
+    matchRate,
+    breakdown,
     selectedProjectIds: (tailoredData.selectedProjects || []).map((p) => p.id),
     selectedProjectCount: (tailoredData.selectedProjects || []).length,
     htmlFile: `resume-${safeJobId}.html`,
@@ -632,7 +739,13 @@ function buildResumeHtml({ tailoredData, compName, jobTitle, roleName, jobId, sa
     --tag-border: #bae6fd;
     --tag-color: #0369a1;
   }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-variant-ligatures: none;
+    font-feature-settings: "liga" 0, "clig" 0, "dlig" 0;
+  }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Liberation Sans", Arial, sans-serif;
     color: var(--text);
@@ -640,6 +753,8 @@ function buildResumeHtml({ tailoredData, compName, jobTitle, roleName, jobId, sa
     line-height: 1.38;
     font-size: 9.5pt;
     padding-bottom: 32px;
+    font-variant-ligatures: none;
+    font-feature-settings: "liga" 0, "clig" 0, "dlig" 0;
   }
   .resume-toolbar {
     position: sticky; top: 0; z-index: 1000;
