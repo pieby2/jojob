@@ -12,6 +12,7 @@ let currentRoleFilter = "all";  // "all", "Computer Vision", "Machine Learning",
 let currentTimeFilter = "all";  // "all", "24h", "3d", "7d"
 let currentTypeFilter = "all";  // "all", "fulltime", "internship", "contract"
 let searchQuery = "";
+let candidateProjects = [];
 let recommendedProjects = [];
 let currentSocialPlatform = "all";
 let lastSocialQuery = "";
@@ -245,6 +246,7 @@ function getJobExperience(job) {
   const title = String(job.title || "");
   const desc = String(job.description || "");
   const jobUrl = String(job.job_url || job.link || "");
+  const jobType = String(job.job_type || "").toLowerCase();
   const jMin = job.yearsExperienceMin !== undefined ? job.yearsExperienceMin : null;
   const jMax = job.yearsExperienceMax !== undefined ? job.yearsExperienceMax : null;
 
@@ -271,10 +273,30 @@ function getJobExperience(job) {
     return { text: `${min}-${max} yrs`, min, max, level, matchBadge };
   }
 
-  const text = `${title}\n${desc}`;
+  const t = title.toLowerCase();
 
-  // 2. Explicit range with ASCII or Unicode dash e.g. 3–6 Years, 2–5 Years
-  const rangeMatch = text.match(/\b([0-9]|1[0-9])\s*(?:[-–—]|to|\/)\s*([0-9]|[1-2][0-9])\s*\+?\s*(?:years?|yrs?)(?:\s*(?:of\s*)?(?:relevant\s+)?experience)?\b/i);
+  // 2. Check title / job_type for Fresher / Intern / Campus Hire
+  if (jobType.includes("intern") || /\b(?:intern|internship|trainee|fresher|graduate\s+engineer|campus\s+hire)\b/i.test(t)) {
+    return { text: "0-1 yrs (Fresher / Intern)", min: 0, max: 1, level: "entry", matchBadge: "Ideal Match (0-2 yrs)" };
+  }
+
+  // Clean description to eliminate company age and degree false positives
+  let cleanText = `${title}\n${desc}`;
+  cleanText = cleanText.replace(/\b(?:\d+|three|four|five)[- ]year(?:s)?\s+(?:degree|bachelor|program|diploma|college|university)\b/gi, " [DEGREE] ");
+  cleanText = cleanText.replace(/\b(?:we\s+have|our\s+team\s+has|with|delivering|established|founded|in\s+the\s+industry|in\s+business|track\s+record\s+of)\s+(?:over|more\s+than|approximately)?\s*\d+\+?\s*years(?:\s+of\s+(?:industry\s+)?experience)?\b/gi, " [COMPANY_HISTORY] ");
+  cleanText = cleanText.replace(/\b(?:\d+\+?)\s*(?:years?|yrs?)\s+of\s+(?:company|industry|business|market|corporate)\s+(?:presence|history|excellence|leadership)\b/gi, " [COMPANY_AGE] ");
+  cleanText = cleanText.replace(/\b\d+\s*(?:[-–]|to)\s*\d+\s*days?\s*(?:per\s*week|a\s*week|in\s*office|remote|onsite)\b/gi, " [SCHEDULE] ");
+  cleanText = cleanText.replace(/\b[2-5][0-9]\s*(?:hours?|hrs?)\s*(?:per\s*week|\/week)?\b/gi, " [HOURS] ");
+
+  // 3. Search Candidate Requirements Section specifically if available
+  let textToSearch = cleanText;
+  const reqMatch = cleanText.match(/(?:requirements|qualifications|eligibility|what\s+you(?:'ll)?\s+need|must\s+have|basic\s+qualifications|minimum\s+qualifications|who\s+you\s+are|key\s+skills)(?:[:\n\r]+)([\s\S]{1,1500})/i);
+  if (reqMatch && reqMatch[1]) {
+    textToSearch = reqMatch[1];
+  }
+
+  // 4. Explicit range with ASCII or Unicode dash e.g. 3–6 Years, 2–5 Years
+  const rangeMatch = textToSearch.match(/\b([0-9]|1[0-9])\s*(?:[-–—]|to|\/)\s*([0-9]|[1-2][0-9])\s*\+?\s*(?:years?|yrs?)(?:\s*(?:of\s*)?(?:relevant|industry|work|hands-on|professional)?\s*experience)?\b/i);
   if (rangeMatch) {
     const min = parseInt(rangeMatch[1], 10);
     const max = parseInt(rangeMatch[2], 10);
@@ -285,19 +307,8 @@ function getJobExperience(job) {
     }
   }
 
-  // 3. Explicit plus pattern: e.g. 3+ years, 5+ yrs, 8+ years
-  const plusMatch = text.match(/\b([0-9]|1[0-9])\s*\+\s*(?:years?|yrs?)(?:\s*(?:of\s*)?(?:relevant\s+)?experience)?\b/i);
-  if (plusMatch) {
-    const min = parseInt(plusMatch[1], 10);
-    if (min <= 25) {
-      const level = min <= 2 ? "entry" : min < 5 ? "mid" : "senior";
-      const matchBadge = min <= 1 ? "Ideal Match (0-2 yrs)" : min <= 2 ? "Good Match (1-3 yrs)" : (min >= 5 ? "Senior Level (5+ yrs)" : "Mid Level (3-5 yrs)");
-      return { text: `${min}+ yrs`, min, max: min + 3, level, matchBadge };
-    }
-  }
-
-  // 4. Pattern like 'at least 3 years', 'minimum 2 years'
-  const minMatch = text.match(/\b(?:at\s*least|minimum|min\.?)\s*([0-9]|1[0-9])\s*(?:years?|yrs?)\b/i);
+  // 5. Pattern like 'at least 3 years', 'minimum 2 years'
+  const minMatch = textToSearch.match(/\b(?:at\s*least|minimum|min\.?)\s*([0-9]|1[0-9])\s*(?:years?|yrs?)(?:\s*(?:of\s*)?(?:relevant|industry|work|hands-on)?\s*experience)?\b/i);
   if (minMatch) {
     const min = parseInt(minMatch[1], 10);
     if (min <= 25) {
@@ -307,10 +318,21 @@ function getJobExperience(job) {
     }
   }
 
-  // 5. Pattern like 'N years of experience' or 'experience: N years'
-  let ofExpMatch = text.match(/\b([0-9]|1[0-9])\s*(?:years?|yrs?)\s+(?:of\s+)?(?:relevant\s+)?experience\b/i);
+  // 6. Explicit plus pattern: e.g. 3+ years of experience, 5+ yrs relevant experience
+  const plusMatch = textToSearch.match(/\b([0-9]|1[0-9])\s*\+\s*(?:years?|yrs?)\s+(?:of\s+)?(?:relevant|industry|work|hands-on|professional)?\s*experience\b/i);
+  if (plusMatch) {
+    const min = parseInt(plusMatch[1], 10);
+    if (min <= 25) {
+      const level = min <= 2 ? "entry" : min < 5 ? "mid" : "senior";
+      const matchBadge = min <= 1 ? "Ideal Match (0-2 yrs)" : min <= 2 ? "Good Match (1-3 yrs)" : (min >= 5 ? "Senior Level (5+ yrs)" : "Mid Level (3-5 yrs)");
+      return { text: `${min}+ yrs`, min, max: min + 3, level, matchBadge };
+    }
+  }
+
+  // 7. Pattern like 'N years of experience' or 'experience: N years'
+  let ofExpMatch = textToSearch.match(/\b([0-9]|1[0-9])\s*(?:years?|yrs?)\s+(?:of\s+)?(?:relevant|industry|work|hands-on)?\s*experience\b/i);
   if (!ofExpMatch) {
-    ofExpMatch = text.match(/\b(?:experience|exp)[\s:]+([0-9]|1[0-9])\+?\s*(?:years?|yrs?)\b/i);
+    ofExpMatch = textToSearch.match(/\b(?:experience|exp)[\s:]+([0-9]|1[0-9])\+?\s*(?:years?|yrs?)\b/i);
   }
   if (ofExpMatch) {
     const min = parseInt(ofExpMatch[1], 10);
@@ -321,8 +343,14 @@ function getJobExperience(job) {
     }
   }
 
-  // 6. Seniority heuristics from title (when JD does not specify explicit years)
-  const t = title.toLowerCase();
+  // 8. Check for Fresher in text
+  if (/\b(?:fresher|freshers|campus\s+hire|entry[- ]level|no\s+experience\s+required|0\s*years?)\b/i.test(textToSearch)) {
+    if (!/mentor\s+(?:junior|entry|intern)/i.test(textToSearch)) {
+      return { text: "0-1 yrs (Fresher / Entry)", min: 0, max: 1, level: "entry", matchBadge: "Ideal Match (0-2 yrs)" };
+    }
+  }
+
+  // 9. Seniority heuristics from title (when JD does not specify explicit years)
   if (/(?:^|[\s_-])(?:lead|principal|staff|director|architect|head\s+of)(?:$|[\s_-])/i.test(t)) {
     return { text: "6+ yrs (Lead / Senior)", min: 6, max: 12, level: "senior", matchBadge: "Senior Level (6+ yrs)" };
   }
@@ -335,21 +363,11 @@ function getJobExperience(job) {
   if (/\b(?:engineer\s*2|engineer\s*ii|sde\s*2|sde\s*ii|level\s*2|l2)\b/i.test(t)) {
     return { text: "2-5 yrs (Mid Level)", min: 2, max: 5, level: "mid", matchBadge: "Mid Level (2-5 yrs)" };
   }
-  if (/\b(?:intern|internship|trainee|fresher|graduate\s+engineer)\b/i.test(t)) {
-    return { text: "0-1 yrs (Fresher / Intern)", min: 0, max: 1, level: "entry", matchBadge: "Ideal Match (0-2 yrs)" };
-  }
-
-  // 7. Explicit Fresher in description (ensuring not 'mentor entry-level')
-  if (/\b(fresher|freshers|campus\s+hire|entry[- ]level)\b/i.test(text) && !/mentor\s+(?:junior|entry|intern)/i.test(text)) {
-    return { text: "0-1 yrs (Fresher / Entry)", min: 0, max: 1, level: "entry", matchBadge: "Ideal Match (0-2 yrs)" };
-  }
-
-  // 8. Title hints for Junior
   if (/\b(junior|jr\.?|associate)\b/i.test(t)) {
     return { text: "0-2 yrs (Junior)", min: 0, max: 2, level: "entry", matchBadge: "Ideal Match (0-2 yrs)" };
   }
 
-  // 9. Conservative fallback: Do NOT hallucinate '1-3 yrs (Standard)'
+  // 10. Conservative fallback: Do NOT hallucinate '1-3 yrs (Standard)'
   return { text: "Not specified", min: null, max: null, level: "unspecified", matchBadge: "Check JD" };
 }
 
@@ -921,6 +939,69 @@ ${escHtml(desc)}
 // -------------------------------------------------------------------------
 // STEP 2: MULTI-PROJECT RESUME TAILORING (HARVARD & GOOGLE XYZ ATS STANDARD)
 // -------------------------------------------------------------------------
+function buildLiveProjectLinkCardHtml(job) {
+  const pList = candidateProjects.length ? candidateProjects : [
+    {
+      name: "AlphaSense AI — Multi-Model Deep Learning Trading System",
+      demoUrl: "https://huggingface.co/spaces/pieby2/AlphaSense-AI",
+      repoUrl: "https://github.com/pieby2/AlphaSense-AI"
+    }
+  ];
+  const p = (job._tailoredResume?.selectedProjects?.[0]) || pList[0] || {};
+  const projName = p.name || "AlphaSense AI — Multi-Model Deep Learning Trading System";
+  const projDemo = p.demoUrl || "https://huggingface.co/spaces/pieby2/AlphaSense-AI";
+  const projRepo = p.repoUrl || "https://github.com/pieby2/AlphaSense-AI";
+
+  return `
+    <div class="step-section-box" style="border-left:4px solid #38bdf8;background:linear-gradient(135deg, rgba(15,23,42,0.92), rgba(30,41,59,0.82));margin-bottom:14px;">
+      <div class="step-box-header">
+        <div>
+          <span class="step-box-title" style="color:#38bdf8;">🚀 Live Deployed Project Link (Embedded in ATS Resume)</span>
+          <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">
+            Recruiters want live demos. Enter your live deployment URL below — it is directly embedded into your Harvard ATS resume &amp; PDF:
+          </div>
+        </div>
+        <span class="tag-badge" style="background:rgba(56,189,248,0.15);color:#38bdf8;border:1px solid rgba(56,189,248,0.35);">
+          🔗 Clickable in PDF
+        </span>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px;">
+        <div>
+          <label style="display:block;font-size:0.74rem;font-weight:700;color:#cbd5e1;margin-bottom:4px;text-transform:uppercase;">
+            Featured Project Name
+          </label>
+          <input id="resume-project-name-${job._id}" type="text" style="width:100%;font-size:0.84rem;background:#0f172a;border:1px solid #334155;color:#f1f5f9;padding:9px 12px;border-radius:8px;" value="${escHtml(projName)}" placeholder="e.g. AlphaSense AI — Multi-Model Deep Learning Trading System">
+        </div>
+
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <div style="flex:1;min-width:250px;">
+            <label style="display:block;font-size:0.74rem;font-weight:700;color:#38bdf8;margin-bottom:4px;text-transform:uppercase;">
+              🌐 Live Deployed App URL (e.g. Hugging Face Spaces, Vercel, Streamlit)
+            </label>
+            <input id="resume-project-demo-url-${job._id}" type="url" style="width:100%;font-size:0.84rem;background:#0f172a;border:1px solid rgba(56,189,248,0.5);color:#38bdf8;padding:9px 12px;border-radius:8px;" value="${escHtml(projDemo)}" placeholder="https://huggingface.co/spaces/pieby2/AlphaSense-AI">
+          </div>
+          <div style="flex:1;min-width:250px;">
+            <label style="display:block;font-size:0.74rem;font-weight:700;color:#a78bfa;margin-bottom:4px;text-transform:uppercase;">
+              🐙 GitHub Repository URL (Optional)
+            </label>
+            <input id="resume-project-repo-url-${job._id}" type="url" style="width:100%;font-size:0.84rem;background:#0f172a;border:1px solid rgba(167,139,250,0.5);color:#a78bfa;padding:9px 12px;border-radius:8px;" value="${escHtml(projRepo)}" placeholder="https://github.com/pieby2/AlphaSense-AI">
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:2px;flex-wrap:wrap;gap:8px;">
+          <span style="font-size:0.74rem;color:#94a3b8;">
+            🛡️ <strong>Zero Hallucination:</strong> We put <em>only your verified live link</em> into the resume. No random or fake links.
+          </span>
+          <button class="btn btn-outline btn-sm" onclick="saveActiveProjectLinks('${job._id}')" style="font-size:0.74rem;">
+            💾 Save Link to Portfolio
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function renderStep2(job) {
   const container = document.getElementById("step-2-content");
   if (!container) return;
@@ -948,6 +1029,8 @@ function renderStep2(job) {
       </div>
     </div>`;
 
+  const liveLinkCardHtml = buildLiveProjectLinkCardHtml(job);
+
   if (tailored) {
     const selectedCount = tailored.selectedProjectCount || tailored.selectedProjectIds?.length || 0;
     const selectedIds = tailored.selectedProjectIds || [];
@@ -965,6 +1048,8 @@ function renderStep2(job) {
 
     container.innerHTML = `
       ${projectPortfolioHtml}
+
+      ${liveLinkCardHtml}
 
       <!-- ATS Match Score & Audit Breakdown -->
       <div class="ats-audit-card">
@@ -1068,8 +1153,8 @@ function renderStep2(job) {
           <button id="toggle-preview-btn-${job._id}" class="btn btn-ghost btn-sm" onclick="toggleResumeLivePreview('${job._id}')">
             👁️ Toggle Live Preview
           </button>
-          <button class="btn btn-ghost btn-sm" onclick="tailorResumeInFlow('${job._id}')">
-            ↻ Re-tailor for Role
+          <button class="btn btn-primary btn-sm" onclick="tailorResumeInFlow('${job._id}')">
+            ↻ Re-tailor with this Live Link
           </button>
         </div>
 
@@ -1121,8 +1206,10 @@ function renderStep2(job) {
             </div>
             <div style="font-size:0.8rem;color:#cbd5e1;margin:3px 0;">${escHtml(p.description || "")}</div>
             <div style="font-size:0.74rem;color:#38bdf8;font-weight:600;">Tech: ${escHtml(p.techLine || "")}</div>
+            ${p.demoUrl ? `<div style="margin-top:6px;"><a href="${escHtml(p.demoUrl)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:4px;font-size:0.76rem;color:#38bdf8;text-decoration:none;font-weight:600;background:rgba(56,189,248,0.1);padding:3px 8px;border-radius:4px;border:1px solid rgba(56,189,248,0.3);">🔗 Live Deployed Demo: ${escHtml(p.demoUrl)}</a></div>` : ""}
+            ${p.repoUrl ? `<div style="margin-top:4px;"><a href="${escHtml(p.repoUrl)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:4px;font-size:0.74rem;color:#a78bfa;text-decoration:none;">💻 GitHub Repo: ${escHtml(p.repoUrl)}</a></div>` : ""}
             ${p.bullets && p.bullets.length ? `
-              <ul class="xyz-bullet-list" style="margin-top:4px;">
+              <ul class="xyz-bullet-list" style="margin-top:6px;">
                 ${p.bullets.map((b) => `<li class="xyz-bullet-item" style="font-size:0.78rem;">${escHtml(b)}</li>`).join("")}
               </ul>` : ""}
           </div>
@@ -1139,6 +1226,8 @@ function renderStep2(job) {
     container.innerHTML = `
       ${projectPortfolioHtml}
 
+      ${liveLinkCardHtml}
+
       <div class="step-section-box" style="text-align:center;padding:28px 18px;">
         <div style="font-size:2.2rem;margin-bottom:10px;">📄</div>
         <h3 style="font-size:1.1rem;font-weight:700;margin-bottom:6px;">Craft Custom ATS Resume for ${escHtml(company)}</h3>
@@ -1146,6 +1235,7 @@ function renderStep2(job) {
           Engineered to pass modern ATS parsers (Workday, Greenhouse, Lever, Ashby) with 90%+ match rates:
         </p>
         <div style="text-align:left;max-width:480px;margin:0 auto 20px;font-size:0.82rem;color:#94a3b8;">
+          <div style="margin-bottom:6px;">✅ <strong>Live Project Deployment Link:</strong> Embeds your working web app link directly for recruiter testing</div>
           <div style="margin-bottom:6px;">✅ <strong>Google XYZ Bullets:</strong> Rewrites Mayonix achievements as <em>Accomplished [X] measured by [Y] by doing [Z]</em></div>
           <div style="margin-bottom:6px;">✅ <strong>Deep JD Keyword Extraction:</strong> Discovers exact technical hard skills and maps to verified experience</div>
           <div style="margin-bottom:6px;">✅ <strong>Single-Column Harvard Layout:</strong> 1-page compliant, anti-ligature typography to prevent parsing errors</div>
@@ -1153,7 +1243,7 @@ function renderStep2(job) {
           <div>✅ <strong>Strict Zero-Fabrication:</strong> Only your verified track record; truthful gap reporting</div>
         </div>
         <button class="btn btn-primary" onclick="tailorResumeInFlow('${job._id}')">
-          ⚡ Generate Custom ATS Resume
+          ⚡ Generate Custom ATS Resume (with Live Link)
         </button>
       </div>
     `;
@@ -1187,6 +1277,7 @@ async function loadPortfolioPreview() {
     const res = await fetch("/api/projects");
     const data = await res.json();
     const projects = data.projects || [];
+    candidateProjects = projects;
 
     if (projects.length === 0) {
       container.innerHTML = `
@@ -1273,6 +1364,7 @@ async function loadProjectList() {
     const res = await fetch("/api/projects");
     const data = await res.json();
     const projects = data.projects || [];
+    candidateProjects = projects;
 
     if (projects.length === 0) {
       container.innerHTML = `<div style="text-align:center;padding:16px;color:#94a3b8;font-size:0.88rem;">No projects yet. Add your first project below!</div>`;
@@ -1471,15 +1563,6 @@ function renderStep3(job) {
 
 function createCopyAnswerCardHtml(promptText, answerText) {
   const cardId = "qa-" + Math.random().toString(36).substring(2, 9);
-  // Job Type Badge (Intern / Contract)
-  const jType = detectJobTypeClient(job);
-  const typeBadgeHtml =
-    jType === "internship"
-      ? `<span class="tag-badge" style="background:rgba(56,189,248,0.14);color:#38bdf8;border:1px solid rgba(56,189,248,0.35);">🎓 Internship</span>`
-      : jType === "contract"
-      ? `<span class="tag-badge" style="background:rgba(245,158,11,0.14);color:#fbbf24;border:1px solid rgba(245,158,11,0.35);">📝 Contract</span>`
-      : "";
-
   return `
     <div class="copy-answer-card">
       <div class="copy-answer-header">
@@ -1603,15 +1686,29 @@ async function evaluateJobInFlow(jobId) {
 }
 
 async function tailorResumeInFlow(jobId) {
-  showLoading("🔍 Analyzing your project portfolio against this JD...\n📂 Selecting most relevant projects for this role...\n✍️ Rewriting experience bullets with JD keywords...\n📄 Generating custom HTML + PDF resume...");
+  showLoading("🔍 Analyzing your project portfolio against this JD...\n📂 Linking your live deployed project URL...\n✍️ Rewriting experience bullets with JD keywords...\n📄 Generating custom HTML + PDF resume...");
   const job = allJobs.find((j) => j._id === jobId);
+
+  const demoInput = document.getElementById(`resume-project-demo-url-${jobId}`);
+  const repoInput = document.getElementById(`resume-project-repo-url-${jobId}`);
+  const nameInput = document.getElementById(`resume-project-name-${jobId}`);
+
+  const liveDeployedUrl = demoInput ? demoInput.value.trim() : "";
+  const repoUrl = repoInput ? repoInput.value.trim() : "";
+  const projectName = nameInput ? nameInput.value.trim() : "";
+
   try {
     const res = await fetchWithRetry(
       `/api/jobs/${encodeURIComponent(jobId)}/tailor-resume`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ job }),
+        body: JSON.stringify({
+          job,
+          liveDeployedUrl,
+          repoUrl,
+          projectName,
+        }),
         timeoutMs: 45000,
       },
       1
@@ -1625,10 +1722,42 @@ async function tailorResumeInFlow(jobId) {
 
     hideLoading();
     renderStep(2);
-    showToast("✅ Tailored personal resume generated!");
+    showToast("✅ Tailored personal resume generated with your live deployed link!");
   } catch (e) {
     hideLoading();
     alert("Resume tailoring notice: " + (e.message.includes("fetch") ? "Request timed out while compiling PDF. Please tap 'Tailor My Resume' once more." : e.message));
+  }
+}
+
+async function saveActiveProjectLinks(jobId) {
+  const demoInput = document.getElementById(`resume-project-demo-url-${jobId}`);
+  const repoInput = document.getElementById(`resume-project-repo-url-${jobId}`);
+  const nameInput = document.getElementById(`resume-project-name-${jobId}`);
+
+  const demoUrl = demoInput ? demoInput.value.trim() : "";
+  const repoUrl = repoInput ? repoInput.value.trim() : "";
+  const name = nameInput ? nameInput.value.trim() : "";
+
+  if (!demoUrl) {
+    alert("Please enter your live deployed project link (e.g., https://huggingface.co/spaces/...).");
+    return;
+  }
+
+  try {
+    const res = await fetch("/api/projects/update-links", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ demoUrl, repoUrl, name }),
+    });
+    const data = await res.json();
+    if (data.ok) {
+      showToast("✅ Live deployed project link saved!");
+      await loadPortfolioPreview();
+    } else {
+      alert("Error saving link: " + (data.error || "Unknown error"));
+    }
+  } catch (e) {
+    alert("Failed to save project link: " + e.message);
   }
 }
 

@@ -99,11 +99,27 @@ export function detectJobRole(title = "", desc = "") {
   return "Machine Learning / AI Engineer";
 }
 
+function cleanJdForExperience(text = "") {
+  if (!text) return "";
+  let t = String(text);
+  // Strip degree mentions e.g. "4-year degree", "3 or 4 year Bachelor's degree"
+  t = t.replace(/\b(?:\d+|three|four|five)[- ]year(?:s)?\s+(?:degree|bachelor|program|diploma|college|university)\b/gi, " [DEGREE] ");
+  // Strip company age e.g. "We have 15+ years of experience in IT", "Founded 20 years ago", "Over 10 years in business"
+  t = t.replace(/\b(?:we\s+have|our\s+team\s+has|with|delivering|established|founded|in\s+the\s+industry|in\s+business|track\s+record\s+of)\s+(?:over|more\s+than|approximately)?\s*\d+\+?\s*years(?:\s+of\s+(?:industry\s+)?experience)?\b/gi, " [COMPANY_HISTORY] ");
+  t = t.replace(/\b(?:\d+\+?)\s*(?:years?|yrs?)\s+of\s+(?:company|industry|business|market|corporate)\s+(?:presence|history|excellence|leadership)\b/gi, " [COMPANY_AGE] ");
+  // Strip work schedule numbers e.g. "2-3 days remote", "3 to 4 days in office"
+  t = t.replace(/\b\d+\s*(?:[-–]|to)\s*\d+\s*days?\s*(?:per\s*week|a\s*week|in\s*office|remote|onsite)\b/gi, " [SCHEDULE] ");
+  // Strip weekly hours e.g. "40 hours per week"
+  t = t.replace(/\b[2-5][0-9]\s*(?:hours?|hrs?)\s*(?:per\s*week|\/week)?\b/gi, " [HOURS] ");
+  return t;
+}
+
 // --- Experience Detection Helper ---
 export function detectExperience(jobOrTitle = "", desc = "", url = "", nativeJob = {}) {
   let title = "";
   let fullDesc = "";
   let jobUrl = "";
+  let jobType = "";
   let jMin = null;
   let jMax = null;
 
@@ -111,12 +127,14 @@ export function detectExperience(jobOrTitle = "", desc = "", url = "", nativeJob
     title = String(jobOrTitle.title || "");
     fullDesc = String(jobOrTitle.description || "");
     jobUrl = String(jobOrTitle.job_url || jobOrTitle.link || "");
+    jobType = String(jobOrTitle.job_type || "").toLowerCase();
     jMin = jobOrTitle.yearsExperienceMin !== undefined ? jobOrTitle.yearsExperienceMin : null;
     jMax = jobOrTitle.yearsExperienceMax !== undefined ? jobOrTitle.yearsExperienceMax : null;
   } else {
     title = String(jobOrTitle || "");
     fullDesc = String(desc || "");
     jobUrl = String(url || "");
+    jobType = String(nativeJob?.job_type || "").toLowerCase();
     jMin = nativeJob?.yearsExperienceMin !== undefined ? nativeJob.yearsExperienceMin : null;
     jMax = nativeJob?.yearsExperienceMax !== undefined ? nativeJob.yearsExperienceMax : null;
   }
@@ -144,10 +162,26 @@ export function detectExperience(jobOrTitle = "", desc = "", url = "", nativeJob
     return { text: `${min}-${max} yrs`, min, max, level, matchBadge };
   }
 
-  const text = `${title}\n${fullDesc}`;
+  const tLower = title.toLowerCase();
 
-  // 2. Explicit range with ASCII or Unicode dash e.g. 3–6 Years, 2–5 Years
-  const rangeMatch = text.match(/\b([0-9]|1[0-9])\s*(?:[-–—]|to|\/)\s*([0-9]|[1-2][0-9])\s*\+?\s*(?:years?|yrs?)(?:\s*(?:of\s*)?(?:relevant\s+)?experience)?\b/i);
+  // 2. Check title / job_type for Fresher / Intern / Campus Hire
+  if (jobType.includes("intern") || /\b(?:intern|internship|trainee|fresher|graduate\s+engineer|campus\s+hire)\b/i.test(tLower)) {
+    return { text: "0-1 yrs (Fresher / Intern)", min: 0, max: 1, level: "entry", matchBadge: "Ideal Match (0-2 yrs)" };
+  }
+
+  // Clean description to eliminate company age and degree false positives
+  const fullText = `${title}\n${fullDesc}`;
+  const cleanText = cleanJdForExperience(fullText);
+
+  // 3. Search Candidate Requirements Section specifically if available
+  let textToSearch = cleanText;
+  const reqMatch = cleanText.match(/(?:requirements|qualifications|eligibility|what\s+you(?:'ll)?\s+need|must\s+have|basic\s+qualifications|minimum\s+qualifications|who\s+you\s+are|key\s+skills)(?:[:\n\r]+)([\s\S]{1,1500})/i);
+  if (reqMatch && reqMatch[1]) {
+    textToSearch = reqMatch[1];
+  }
+
+  // 4. Explicit range with ASCII or Unicode dash e.g. 3–6 Years, 2–5 Years, 0-2 yrs
+  const rangeMatch = textToSearch.match(/\b([0-9]|1[0-9])\s*(?:[-–—]|to|\/)\s*([0-9]|[1-2][0-9])\s*\+?\s*(?:years?|yrs?)(?:\s*(?:of\s*)?(?:relevant|industry|work|hands-on|professional)?\s*experience)?\b/i);
   if (rangeMatch) {
     const min = parseInt(rangeMatch[1], 10);
     const max = parseInt(rangeMatch[2], 10);
@@ -158,19 +192,8 @@ export function detectExperience(jobOrTitle = "", desc = "", url = "", nativeJob
     }
   }
 
-  // 3. Explicit plus pattern: e.g. 3+ years, 5+ yrs, 8+ years
-  const plusMatch = text.match(/\b([0-9]|1[0-9])\s*\+\s*(?:years?|yrs?)(?:\s*(?:of\s*)?(?:relevant\s+)?experience)?\b/i);
-  if (plusMatch) {
-    const min = parseInt(plusMatch[1], 10);
-    if (min <= 25) {
-      const level = min <= 2 ? "entry" : min < 5 ? "mid" : "senior";
-      const matchBadge = min <= 1 ? "Ideal Match (0-2 yrs)" : min <= 2 ? "Good Match (1-3 yrs)" : (min >= 5 ? "Senior Level (5+ yrs)" : "Mid Level (3-5 yrs)");
-      return { text: `${min}+ yrs`, min, max: min + 3, level, matchBadge };
-    }
-  }
-
-  // 4. Pattern like 'at least 3 years', 'minimum 2 years'
-  const minMatch = text.match(/\b(?:at\s*least|minimum|min\.?)\s*([0-9]|1[0-9])\s*(?:years?|yrs?)\b/i);
+  // 5. Pattern like 'at least 3 years', 'minimum 2 years'
+  const minMatch = textToSearch.match(/\b(?:at\s*least|minimum|min\.?)\s*([0-9]|1[0-9])\s*(?:years?|yrs?)(?:\s*(?:of\s*)?(?:relevant|industry|work|hands-on)?\s*experience)?\b/i);
   if (minMatch) {
     const min = parseInt(minMatch[1], 10);
     if (min <= 25) {
@@ -180,10 +203,21 @@ export function detectExperience(jobOrTitle = "", desc = "", url = "", nativeJob
     }
   }
 
-  // 5. Pattern like 'N years of experience' or 'experience: N years'
-  let ofExpMatch = text.match(/\b([0-9]|1[0-9])\s*(?:years?|yrs?)\s+(?:of\s+)?(?:relevant\s+)?experience\b/i);
+  // 6. Explicit plus pattern: e.g. 3+ years of experience, 5+ yrs relevant experience
+  const plusMatch = textToSearch.match(/\b([0-9]|1[0-9])\s*\+\s*(?:years?|yrs?)\s+(?:of\s+)?(?:relevant|industry|work|hands-on|professional)?\s*experience\b/i);
+  if (plusMatch) {
+    const min = parseInt(plusMatch[1], 10);
+    if (min <= 25) {
+      const level = min <= 2 ? "entry" : min < 5 ? "mid" : "senior";
+      const matchBadge = min <= 1 ? "Ideal Match (0-2 yrs)" : min <= 2 ? "Good Match (1-3 yrs)" : (min >= 5 ? "Senior Level (5+ yrs)" : "Mid Level (3-5 yrs)");
+      return { text: `${min}+ yrs`, min, max: min + 3, level, matchBadge };
+    }
+  }
+
+  // 7. Pattern like 'N years of experience' or 'experience: N years'
+  let ofExpMatch = textToSearch.match(/\b([0-9]|1[0-9])\s*(?:years?|yrs?)\s+(?:of\s+)?(?:relevant|industry|work|hands-on)?\s*experience\b/i);
   if (!ofExpMatch) {
-    ofExpMatch = text.match(/\b(?:experience|exp)[\s:]+([0-9]|1[0-9])\+?\s*(?:years?|yrs?)\b/i);
+    ofExpMatch = textToSearch.match(/\b(?:experience|exp)[\s:]+([0-9]|1[0-9])\+?\s*(?:years?|yrs?)\b/i);
   }
   if (ofExpMatch) {
     const min = parseInt(ofExpMatch[1], 10);
@@ -193,6 +227,33 @@ export function detectExperience(jobOrTitle = "", desc = "", url = "", nativeJob
       return { text: `${min}+ yrs`, min, max: min + 2, level, matchBadge };
     }
   }
+
+  // 8. Check for Fresher in text
+  if (/\b(?:fresher|freshers|campus\s+hire|entry[- ]level|no\s+experience\s+required|0\s*years?)\b/i.test(textToSearch)) {
+    if (!/mentor\s+(?:junior|entry|intern)/i.test(textToSearch)) {
+      return { text: "0-1 yrs (Fresher / Entry)", min: 0, max: 1, level: "entry", matchBadge: "Ideal Match (0-2 yrs)" };
+    }
+  }
+
+  // 9. Seniority heuristics from title (when JD does not specify explicit years)
+  if (/(?:^|[\s_-])(?:lead|principal|staff|director|architect|head\s+of)(?:$|[\s_-])/i.test(tLower)) {
+    return { text: "6+ yrs (Lead / Senior)", min: 6, max: 12, level: "senior", matchBadge: "Senior Level (6+ yrs)" };
+  }
+  if (/(?:^|[\s_-])(?:senior|sr\.?)(?:[a-z\s_-]|$)/i.test(tLower) || tLower.includes("senior")) {
+    return { text: "4+ yrs (Senior)", min: 4, max: 8, level: "senior", matchBadge: "Senior Level (4+ yrs)" };
+  }
+  if (/\b(?:engineer\s*3|engineer\s*iii|sde\s*3|sde\s*iii|level\s*3|l3)\b/i.test(tLower)) {
+    return { text: "4+ yrs (Level 3 / Senior)", min: 4, max: 8, level: "senior", matchBadge: "Senior Level (4+ yrs)" };
+  }
+  if (/\b(?:engineer\s*2|engineer\s*ii|sde\s*2|sde\s*ii|level\s*2|l2)\b/i.test(tLower)) {
+    return { text: "2-5 yrs (Mid Level)", min: 2, max: 5, level: "mid", matchBadge: "Mid Level (2-5 yrs)" };
+  }
+  if (/\b(junior|jr\.?|associate)\b/i.test(tLower)) {
+    return { text: "0-2 yrs (Junior)", min: 0, max: 2, level: "entry", matchBadge: "Ideal Match (0-2 yrs)" };
+  }
+
+  // 10. Conservative fallback: Do NOT hallucinate
+  return { text: "Not specified", min: null, max: null, level: "unspecified", matchBadge: "Check JD" };
 
   // 6. Seniority heuristics from title (when JD does not specify explicit years)
   const t = title.toLowerCase();
@@ -452,12 +513,12 @@ app.get("/api/scan", (req, res) => {
     });
   }
 
-  // Safety timer: prevent request hanging beyond 38s (Render closes connections at 100s)
+  // Safety timer: prevent request hanging beyond 45s (Render closes connections at 100s)
   const killTimer = setTimeout(() => {
     if (!responded) {
       responded = true;
       try { py.kill("SIGTERM"); } catch {}
-      console.warn("[scan] Scraper process timed out after 38s. Gracefully returning existing jobs.");
+      console.warn("[scan] Scraper process reached 45s safety window. Returning verified jobs.");
       const existing = loadJobs();
       res.json({
         total: existing.length,
@@ -466,7 +527,7 @@ app.get("/api/scan", (req, res) => {
         warning: "Scan reached background timeout; showing latest cached and secured jobs."
       });
     }
-  }, 38000);
+  }, 45000);
 
   let stdout = "";
   let stderr = "";
@@ -766,13 +827,44 @@ app.post("/api/jobs/:id/tailor-resume", async (req, res) => {
     const description = job.description || jobTitle;
     const targetRole = job.target_role || detectJobRole(jobTitle, description);
 
-    console.log(`[resume] Tailoring personal resume for job ${id}: ${company} — ${jobTitle} (${targetRole})`);
+    // Capture user's explicit live deployed project URL and repo URL
+    const liveDeployedUrl = (req.body?.liveDeployedUrl || "").trim();
+    const repoUrl = (req.body?.repoUrl || "").trim();
+    const projectName = (req.body?.projectName || "").trim();
+
+    // Persist verified live link to projects.json so it is remembered
+    if (liveDeployedUrl || repoUrl || projectName) {
+      try {
+        const projects = loadProjects();
+        if (projects.length > 0) {
+          let proj = null;
+          if (projectName) {
+            proj = projects.find((p) => p.name.toLowerCase().includes(projectName.toLowerCase()));
+          }
+          if (!proj) proj = projects[0];
+          if (proj) {
+            if (liveDeployedUrl) proj.demoUrl = liveDeployedUrl;
+            if (repoUrl) proj.repoUrl = repoUrl;
+            if (projectName) proj.name = projectName;
+            saveProjects(projects);
+            console.log(`[projects] Updated live links for ${proj.id}: demoUrl=${proj.demoUrl}`);
+          }
+        }
+      } catch (err) {
+        console.warn("[projects] Update links notice:", err.message);
+      }
+    }
+
+    console.log(`[resume] Tailoring personal resume for job ${id}: ${company} — ${jobTitle} (${targetRole}) with liveDeployedUrl: ${liveDeployedUrl || "canonical"}`);
     const result = await tailorResumeForJob({
       jobId: job._id || id,
       jobTitle,
       company,
       description,
       targetRole,
+      liveDeployedUrl,
+      repoUrl,
+      projectName,
     });
 
     job._tailoredResume = result;
@@ -1101,6 +1193,33 @@ app.put("/api/projects/:id", (req, res) => {
     saveProjects(projects);
 
     res.json({ ok: true, project });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 20b. POST /api/projects/update-links — Quick update active project's live demo and repo links
+app.post("/api/projects/update-links", (req, res) => {
+  try {
+    const { demoUrl, repoUrl, name } = req.body;
+    const projects = loadProjects();
+    if (!projects.length) {
+      return res.status(404).json({ error: "No projects in portfolio" });
+    }
+
+    let proj = null;
+    if (name) {
+      proj = projects.find((p) => p.name.toLowerCase().includes(name.toLowerCase()));
+    }
+    if (!proj) proj = projects[0];
+
+    if (demoUrl !== undefined) proj.demoUrl = String(demoUrl || "").trim();
+    if (repoUrl !== undefined) proj.repoUrl = String(repoUrl || "").trim();
+    if (name && name.trim()) proj.name = name.trim();
+
+    saveProjects(projects);
+    console.log(`[projects] Quick-updated links for ${proj.id}: demoUrl=${proj.demoUrl}`);
+    res.json({ ok: true, project: proj });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

@@ -346,7 +346,7 @@ function computeAtsScore(tailoredData, jdKeywords, verifiedJdKeywords) {
 /**
  * MAIN: Generate a fully custom, 1-1.5 page, high-ATS resume using ONLY verified cv.md + projects.json.
  */
-export async function generateJobSpecificResume({ jobId, jobTitle, company, description, targetRole }) {
+export async function generateJobSpecificResume({ jobId, jobTitle, company, description, targetRole, liveDeployedUrl, repoUrl, projectName }) {
   if (!existsSync(RESUMES_DIR)) {
     mkdirSync(RESUMES_DIR, { recursive: true });
   }
@@ -359,6 +359,25 @@ export async function generateJobSpecificResume({ jobId, jobTitle, company, desc
 
   const { cv } = loadCandidateData();
   const projects = loadProjects();
+
+  // If user provided a live deployed URL or repo URL, update project in-memory
+  const verifiedLiveUrl = (liveDeployedUrl || "").trim();
+  const verifiedRepoUrl = (repoUrl || "").trim();
+  const verifiedProjectName = (projectName || "").trim();
+
+  if (projects.length > 0 && (verifiedLiveUrl || verifiedRepoUrl || verifiedProjectName)) {
+    let targetP = null;
+    if (verifiedProjectName) {
+      targetP = projects.find((p) => p.name.toLowerCase().includes(verifiedProjectName.toLowerCase()));
+    }
+    if (!targetP) targetP = projects[0];
+    if (targetP) {
+      if (verifiedLiveUrl) targetP.demoUrl = verifiedLiveUrl;
+      if (verifiedRepoUrl) targetP.repoUrl = verifiedRepoUrl;
+      if (verifiedProjectName) targetP.name = verifiedProjectName;
+    }
+  }
+
   const projectsBlock = formatProjectsForPrompt(projects);
   const jdKeywords = extractJdKeywords(jobTitle, description);
   const verifiedJdKeywords = filterVerifiedKeywords(jdKeywords, cv, projects);
@@ -531,12 +550,13 @@ OUTPUT FORMAT — Return ONLY valid JSON:
       );
       if (!orig) continue; // Drop any hallucinated project not present in projects.json
       if (validMatchedProjects.some((v) => v.id === orig.id)) continue;
+      const isPrimary = validMatchedProjects.length === 0;
       validMatchedProjects.push({
         id: orig.id,
-        name: orig.name,
+        name: (isPrimary && verifiedProjectName) ? verifiedProjectName : orig.name,
         period: orig.period,
-        demoUrl: orig.demoUrl || "",
-        repoUrl: orig.repoUrl || "",
+        demoUrl: (isPrimary && verifiedLiveUrl) ? verifiedLiveUrl : (orig.demoUrl || ""),
+        repoUrl: (isPrimary && verifiedRepoUrl) ? verifiedRepoUrl : (orig.repoUrl || ""),
         description: stripMarkup(sp.description) || orig.description,
         techLine: stripMarkup(sp.techLine) || orig.techStack.slice(0, 7).join(", "),
         bullets: Array.isArray(sp.bullets) && sp.bullets.length > 0
@@ -555,12 +575,13 @@ OUTPUT FORMAT — Return ONLY valid JSON:
         a.keywords.filter((k) => jdLower.includes(k.toLowerCase())).length
     );
     for (const orig of sorted.slice(0, 2)) {
+      const isPrimary = validMatchedProjects.length === 0;
       validMatchedProjects.push({
         id: orig.id,
-        name: orig.name,
+        name: (isPrimary && verifiedProjectName) ? verifiedProjectName : orig.name,
         period: orig.period,
-        demoUrl: orig.demoUrl || "",
-        repoUrl: orig.repoUrl || "",
+        demoUrl: (isPrimary && verifiedLiveUrl) ? verifiedLiveUrl : (orig.demoUrl || ""),
+        repoUrl: (isPrimary && verifiedRepoUrl) ? verifiedRepoUrl : (orig.repoUrl || ""),
         description: orig.description,
         techLine: orig.techStack.slice(0, 7).join(", "),
         bullets: orig.bullets.slice(0, 2),
@@ -690,8 +711,12 @@ OUTPUT FORMAT — Return ONLY valid JSON:
 // ═══════════════════════════════════════════
 function safeHttpUrl(url) {
   if (!url || typeof url !== "string") return "";
-  const trimmed = url.trim();
-  return /^https?:\/\//i.test(trimmed) ? trimmed : "";
+  let trimmed = url.trim();
+  if (!trimmed) return "";
+  if (!/^https?:\/\//i.test(trimmed)) {
+    trimmed = `https://${trimmed}`;
+  }
+  return /^https?:\/\/[a-z0-9]/i.test(trimmed) ? trimmed : "";
 }
 
 function buildResumeHtml({ tailoredData, compName, jobTitle, roleName, jobId, safeJobId, atsScore }) {

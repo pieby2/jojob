@@ -275,12 +275,15 @@ import { generateJobSpecificResume } from "./tailor-engine.mjs";
 /**
  * Tailor personal resume (HTML + PDF) for a specific job role and company
  */
-export async function tailorResumeForJob({ jobId, jobTitle, company, description, targetRole }) {
+export async function tailorResumeForJob({ jobId, jobTitle, company, description, targetRole, liveDeployedUrl, repoUrl, projectName }) {
   return await generateJobSpecificResume({
     jobId,
     jobTitle,
     company,
     description,
     targetRole,
+    liveDeployedUrl,
+    repoUrl,
+    projectName,
   });
 }
