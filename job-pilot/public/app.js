@@ -17,20 +17,14 @@ let currentExpFilter = "all";   // "all", "entry", "mid", "senior"
 let currentRoleFilter = "all";  // "all", "Computer Vision", "Machine Learning", "Edge AI", etc.
 let currentTimeFilter = "all";  // "all", "24h", "3d", "7d"
 let currentTypeFilter = "all";  // "all", "fulltime", "internship", "contract"
+let currentSourceFilter = "all"; // "all", "direct-ats", "simplify_github", "unstop", etc.
 let searchQuery = "";
+
+function isActiveFeedJob(j) {
+  const st = (j?._status || "new").toLowerCase();
+  return st === "new" || st === "saved" || st === "evaluated";
+}
 let candidateProjects = [];
-let recommendedProjects = [];
-let currentSocialPlatform = "all";
-let lastSocialQuery = "";
-let lastSocialSources = {};
-const SAVED_PROJECTS_KEY = "job_pilot_saved_social_projects_v1";
-let savedSocialProjects = (() => {
-  try {
-    return JSON.parse(localStorage.getItem(SAVED_PROJECTS_KEY) || "[]");
-  } catch {
-    return [];
-  }
-})();
 
 // Wizard / Stepper Flow State
 let activeFlowJobId = null;
@@ -68,6 +62,8 @@ document.addEventListener("DOMContentLoaded", () => {
   loadFromLocalCache();
   // 2. High-speed single-request background sync: fetches fresh data via /api/init
   bootstrapApp();
+  // 3. Load Outreach Radar leads & 20/day progress in background
+  loadOutreachData();
 });
 
 function loadFromLocalCache() {
@@ -83,7 +79,7 @@ function loadFromLocalCache() {
     }
     if (Array.isArray(data.jobs) && data.jobs.length > 0) {
       allJobs = data.jobs;
-      const activeCount = allJobs.filter((j) => j._status === "new" || j._status === "saved").length;
+      const activeCount = allJobs.filter(isActiveFeedJob).length;
       setElText("total-jobs-count", activeCount);
       setElText("home-job-count", activeCount);
       setElText("header-jobs-badge", activeCount);
@@ -113,7 +109,7 @@ async function bootstrapApp() {
     }
     if (Array.isArray(data.jobs)) {
       allJobs = data.jobs;
-      const activeCount = allJobs.filter((j) => j._status === "new" || j._status === "saved").length;
+      const activeCount = allJobs.filter(isActiveFeedJob).length;
       setElText("total-jobs-count", activeCount);
       setElText("home-job-count", activeCount);
       setElText("header-jobs-badge", activeCount);
@@ -165,13 +161,12 @@ function initNavigation() {
       loadTracked();
     } else if (viewName === "dashboard") {
       loadStats();
-    } else if (viewName === "recommended-projects") {
-      updateSavedProjectsCount();
-      if (recommendedProjects.length === 0) {
-        searchRecommendedProjects();
-      } else {
-        renderRecommendedProjects();
-      }
+    } else if (viewName === "outreach") {
+      if (outreachLeads.length === 0) loadOutreachData();
+      else renderOutreachLeads();
+    } else if (viewName === "quotas") {
+      if (!outreachConfigData) loadOutreachData();
+      else renderOutreachQuotas();
     }
   };
 
@@ -436,7 +431,7 @@ async function refreshJobs() {
     const res = await fetchWithRetry("/api/jobs", { timeoutMs: 15000 }, 2);
     allJobs = await res.json();
 
-    const activeCount = allJobs.filter((j) => j._status === "new" || j._status === "saved").length;
+    const activeCount = allJobs.filter(isActiveFeedJob).length;
     setElText("total-jobs-count", activeCount);
     setElText("home-job-count", activeCount);
     setElText("header-jobs-badge", activeCount);
@@ -469,6 +464,14 @@ function setTypeFilter(type) {
   currentTypeFilter = type;
   document.querySelectorAll("[data-type]").forEach((p) => {
     p.classList.toggle("active", p.dataset.type === type);
+  });
+  applySortAndFilter();
+}
+
+function setSourceFilter(source) {
+  currentSourceFilter = source;
+  document.querySelectorAll("[data-source]").forEach((p) => {
+    p.classList.toggle("active", p.dataset.source === source);
   });
   applySortAndFilter();
 }
@@ -553,9 +556,8 @@ function applySortAndFilter() {
   searchQuery = searchInput ? searchInput.value.trim().toLowerCase() : "";
   const clearBtn = document.getElementById("clear-search-btn");
   if (clearBtn) clearBtn.style.display = searchQuery ? "block" : "none";
-  updateJobSearchProjectsHint();
 
-  let filtered = allJobs.filter((j) => j._status === "new" || j._status === "saved");
+  let filtered = allJobs.filter(isActiveFeedJob);
 
   // 1. Search Query Filter
   if (searchQuery) {
@@ -601,6 +603,20 @@ function applySortAndFilter() {
   // 4b. Job Type Filter (fulltime, internship, contract)
   if (currentTypeFilter !== "all") {
     filtered = filtered.filter((j) => detectJobTypeClient(j) === currentTypeFilter);
+  }
+
+  // 4c. Portal / Source Filter
+  if (currentSourceFilter !== "all") {
+    filtered = filtered.filter((j) => {
+      const site = (j.site || "").toLowerCase();
+      if (currentSourceFilter === "direct-ats") {
+        return Boolean(j.is_direct_ats) || ["greenhouse", "lever", "ashby", "workday", "smartrecruiters", "simplify_github", "yc", "ats-direct"].some((s) => site.includes(s));
+      }
+      if (currentSourceFilter === "remote") {
+        return ["wttj", "remotive", "arbeitnow", "himalayas"].some((s) => site.includes(s)) || Boolean(j.is_remote);
+      }
+      return site.includes(currentSourceFilter);
+    });
   }
 
   // 5. Ranking & Sorting
@@ -724,8 +740,25 @@ function createJobCardHtml(job) {
 
   // Portal Badge
   let portalBadge = `<span class="tag-badge badge-portal">${escHtml(site)}</span>`;
-  if (site.includes("wellfound")) portalBadge = `<span class="tag-badge badge-wf">🌟 Wellfound</span>`;
+  if (site.includes("simplify")) portalBadge = `<span class="tag-badge badge-wf">🐙 Simplify GitHub</span>`;
+  else if (site.includes("unstop")) portalBadge = `<span class="tag-badge badge-yc">🎯 Unstop</span>`;
+  else if (site.includes("internshala")) portalBadge = `<span class="tag-badge badge-portal">🇮🇳 Internshala</span>`;
+  else if (site.includes("wttj")) portalBadge = `<span class="tag-badge badge-wf">🌿 WTTJ (Otta)</span>`;
+  else if (site.includes("remotive")) portalBadge = `<span class="tag-badge badge-portal">🌍 Remotive</span>`;
+  else if (site.includes("arbeitnow")) portalBadge = `<span class="tag-badge badge-portal">🇪🇺 Arbeitnow</span>`;
+  else if (site.includes("himalayas")) portalBadge = `<span class="tag-badge badge-portal">🏔️ Himalayas</span>`;
+  else if (site.includes("wellfound")) portalBadge = `<span class="tag-badge badge-wf">🌟 Wellfound</span>`;
   else if (site.includes("yc")) portalBadge = `<span class="tag-badge badge-yc">🚀 YC Startup</span>`;
+  else if (["greenhouse", "lever", "ashby", "workday", "ats-direct"].some((a) => site.includes(a))) {
+    portalBadge = `<span class="tag-badge badge-direct-ats">🏢 ${escHtml(site)} ATS</span>`;
+  }
+
+  // Early-Bird (<48h) & Direct Company Site Badges
+  const ts = getJobTimestamp(job);
+  const isEarlyBird = ts > 0 && (Date.now() - ts) <= 48 * 60 * 60 * 1000;
+  const earlyBirdHtml = isEarlyBird ? `<span class="tag-badge badge-early-bird">⚡ &lt;48h Early Bird</span>` : "";
+  const directApplyUrl = job.job_url_direct || job.job_url || job.link || "";
+  const directBadgeHtml = job.is_direct_ats ? `<span class="tag-badge badge-direct-ats">✓ Direct ATS</span>` : "";
 
   // Job Type Badge (Intern / Contract)
   const jType = detectJobTypeClient(job);
@@ -755,6 +788,8 @@ function createJobCardHtml(job) {
         ${typeBadgeHtml}
         <span class="tag-badge ${expBadgeClass}">⏳ Exp: ${escHtml(exp.text)}</span>
         <span class="tag-badge badge-posted">${postedTime}</span>
+        ${earlyBirdHtml}
+        ${directBadgeHtml}
         ${portalBadge}
         ${job._tailoredResume ? `<span class="tag-badge" style="background:rgba(16,185,129,0.15);color:#34d399;border:1px solid rgba(16,185,129,0.35);">📄 Resume Ready</span>` : ""}
       </div>
@@ -766,9 +801,9 @@ function createJobCardHtml(job) {
         <button class="btn btn-sm btn-outline btn-card-secondary" onclick="openJobFlow('${job._id}', 2)">
           📄 Resume
         </button>
-        ${(job.job_url || job.link) ? `
-          <a href="${escHtml(job.job_url || job.link)}" target="_blank" rel="noopener" class="btn btn-sm btn-ghost" title="Open Job Portal">
-            🔗 Portal
+        ${directApplyUrl ? `
+          <a href="${escHtml(directApplyUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-ghost" title="Apply directly on company / portal site">
+            ${job.is_direct_ats ? "🏢 Direct Apply" : "🔗 Portal"}
           </a>` : ""}
       </div>
     </article>
@@ -942,12 +977,17 @@ function renderStep1(job) {
   }
 
   // Salary & Security Cards
+  const compSlug = company.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   let salarySecurityHtml = `
     <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:10px;margin-bottom:14px;">
       <div class="step-section-box" style="margin-bottom:0;">
-        <div class="step-box-title" style="color:#c084fc;">💵 Salary Benchmark</div>
+        <div class="step-box-title" style="color:#c084fc;">💵 Salary &amp; Comp Benchmarks</div>
         <div style="font-size:0.84rem;color:#cbd5e1;margin-top:6px;">
-          ${salary?.categories?.engineering?.index ? `Comp Index: <strong>${salary.categories.engineering.index}</strong> (Baseline 100 = ~₹12 LPA)` : "Standard Market Range: ₹12–18 LPA for early-career ML/CV"}
+          ${salary?.categories?.engineering?.index ? `Comp Index: <strong>${salary.categories.engineering.index}</strong> (Baseline 100 = ~₹12 LPA)` : "Market Range: ₹12–18 LPA for early-career ML/CV"}
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+          <a href="https://www.levels.fyi/companies/${encodeURIComponent(compSlug)}/salaries" target="_blank" rel="noopener" class="radar-pill">📊 Levels.fyi</a>
+          <a href="https://www.ambitionbox.com/salaries/${encodeURIComponent(compSlug)}-salaries" target="_blank" rel="noopener" class="radar-pill">🇮🇳 AmbitionBox</a>
         </div>
       </div>
       <div class="step-section-box" style="margin-bottom:0;">
@@ -1208,6 +1248,12 @@ function renderStep2(job) {
           <a href="/api/jobs/${encodeURIComponent(job._id)}/resume.pdf" target="_blank" download="Prakhar_Chaubey_Resume_${escHtml(company)}.pdf" class="btn btn-success btn-sm">
             ⬇️ Download PDF Resume
           </a>
+          <a href="/api/jobs/${encodeURIComponent(job._id)}/resume.tex" download="Prakhar_Chaubey_Jakes_${escHtml(company)}.tex" class="btn btn-outline btn-sm" title="Single-column LaTeX ready for Overleaf (Jake's Resume)">
+            📐 Jake's LaTeX (.tex)
+          </a>
+          <a href="/api/jobs/${encodeURIComponent(job._id)}/reactive-resume.json" download="Prakhar_Chaubey_ReactiveResume_${escHtml(company)}.json" class="btn btn-outline btn-sm" title="Import into open-source Reactive Resume (rxresu.me)">
+            🔓 Reactive Resume (.json)
+          </a>
           <a href="/api/jobs/${encodeURIComponent(job._id)}/resume.html" target="_blank" class="btn btn-outline btn-sm">
             🖨️ Print / Save as PDF
           </a>
@@ -1217,6 +1263,12 @@ function renderStep2(job) {
           <button class="btn btn-primary btn-sm" onclick="tailorResumeInFlow('${job._id}')">
             ↻ Re-tailor with this Live Link
           </button>
+        </div>
+        <div style="margin-top:8px;font-size:0.75rem;color:#94a3b8;display:flex;gap:10px;flex-wrap:wrap;">
+          <span>Zero-Paywall Open Builders:</span>
+          <a href="https://rxresu.me/" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:none;">Reactive Resume (rxresu.me) ↗</a>
+          <a href="https://www.overleaf.com/latex/templates/jakes-resume/syzfjbzwjncs" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:none;">Overleaf Jake's Resume ↗</a>
+          <a href="https://flowcv.com/" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:none;">FlowCV Free Tier ↗</a>
         </div>
 
         <!-- Embedded Live Preview Container (Toggleable) -->
@@ -1303,9 +1355,18 @@ function renderStep2(job) {
           <div style="margin-bottom:6px;">✅ <strong>Multi-Domain Project Matching:</strong> Selects the highest-relevance projects for ${escHtml(targetRole)}</div>
           <div>✅ <strong>Strict Zero-Fabrication:</strong> Only your verified track record; truthful gap reporting</div>
         </div>
-        <button class="btn btn-primary" onclick="tailorResumeInFlow('${job._id}')">
-          ⚡ Generate Custom ATS Resume (with Live Link)
-        </button>
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+          <button class="btn btn-primary" onclick="tailorResumeInFlow('${job._id}')">
+            ⚡ Generate Custom ATS Resume (with Live Link)
+          </button>
+          <button class="btn btn-outline" onclick="runInstantAtsAudit('${job._id}')">
+            🔎 Free Instant ATS Keyword Audit
+          </button>
+          <a href="/api/jobs/${encodeURIComponent(job._id)}/resume.tex" download="Prakhar_Chaubey_Jakes_${escHtml(company)}.tex" class="btn btn-ghost">
+            📐 Export Jake's LaTeX (.tex)
+          </a>
+        </div>
+        <div id="instant-ats-audit-${job._id}" style="margin-top:14px;text-align:left;"></div>
       </div>
     `;
   }
@@ -1645,41 +1706,48 @@ function renderStep4(job) {
   if (!container) return;
 
   const company = job.company_name || job.company || "Company";
-  const jobUrl = job.job_url || job.link || "";
+  const compSlug = company.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const directUrl = job.job_url_direct || job.job_url || job.link || "";
+  const boardUrl = job.job_url || job.link || "";
+  const hasSeparateDirect = Boolean(job.job_url_direct && boardUrl && job.job_url_direct !== boardUrl);
   const outreach = job._coldOutreach;
   const prep = job._interviewPrep;
 
   container.innerHTML = `
-    <!-- Main Apply Button -->
+    <!-- Main Apply Button (Direct-to-Employer Priority) -->
     <div class="step-section-box" style="text-align:center;padding:24px 16px;background:linear-gradient(135deg, rgba(16,185,129,0.1), rgba(15,23,42,0.9));border:1px solid rgba(16,185,129,0.35);">
       <div style="font-size:2rem;margin-bottom:8px;">🚀</div>
-      <h3 style="font-size:1.15rem;font-weight:800;color:#ffffff;margin-bottom:6px;">Ready to Submit Application</h3>
-      <p style="font-size:0.84rem;color:var(--text-secondary);max-width:480px;margin:0 auto 16px;">
-        Open the official job application portal in a new tab. Paste your pre-copied answers or use the 1-click mobile bookmarklet to fill all inputs!
+      <h3 style="font-size:1.15rem;font-weight:800;color:#ffffff;margin-bottom:6px;">Apply Directly on Company Site</h3>
+      <p style="font-size:0.84rem;color:var(--text-secondary);max-width:500px;margin:0 auto 14px;">
+        Community rule: avoid aggregator spam and apply directly on the company's ATS/career page within 48h. Use 1-Tap Copy or your mobile bookmarklet to autofill forms!
       </p>
 
-      ${jobUrl ? `
-        <a href="${escHtml(jobUrl)}" target="_blank" rel="noopener" class="btn btn-success" style="font-size:0.95rem;padding:12px 24px;">
-          🔗 Open Official Application Portal &amp; Apply Now
-        </a>` : `<p style="color:var(--accent-amber);">Portal URL not found directly. Please search on company careers page.</p>`}
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+        ${directUrl ? `
+          <a href="${escHtml(directUrl)}" target="_blank" rel="noopener" class="btn btn-success" style="font-size:0.95rem;padding:12px 22px;">
+            ${job.is_direct_ats ? "🏢 Apply Direct on Company ATS" : "🔗 Open Application Portal"}
+          </a>` : `<p style="color:var(--accent-amber);">Portal URL not found directly. Search on ${escHtml(company)} careers page.</p>`}
+        ${hasSeparateDirect ? `
+          <a href="${escHtml(boardUrl)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">
+            📋 Original Listing
+          </a>` : ""}
+      </div>
     </div>
 
-    <!-- Official Tracker Sync -->
+    <!-- Official Kanban & career-ops Tracker Sync -->
     <div class="step-section-box">
-      <div class="step-box-title" style="color:#60a5fa;margin-bottom:8px;">📜 Sync with Official career-ops Tracker</div>
-      <p style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:12px;">
-        Marking applied synchronizes your local status and commits the record to <code>career-ops/data/applications.md</code>.
+      <div class="step-box-title" style="color:#60a5fa;margin-bottom:8px;">📜 Kanban Stage &amp; Official career-ops Tracker</div>
+      <p style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:10px;">
+        Move this opportunity across your pipeline stages — synced locally and with <code>career-ops/data/applications.md</code>.
       </p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="btn btn-success btn-sm" onclick="markAppliedInFlow('${job._id}')">
-          ✅ Mark as Applied
-        </button>
-        <button class="btn btn-outline btn-sm" onclick="updateJobStatus('${job._id}', 'saved')">
-          ⭐ Save for Later
-        </button>
-        <button class="btn btn-ghost btn-sm" onclick="updateJobStatus('${job._id}', 'skipped')">
-          ❌ Skip Job
-        </button>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="btn btn-outline btn-sm" onclick="updateJobStatus('${job._id}', 'saved')">⭐ Saved</button>
+        <button class="btn btn-success btn-sm" onclick="markAppliedInFlow('${job._id}')">✅ Applied (Direct)</button>
+        <button class="btn btn-outline btn-sm" onclick="updateJobStatus('${job._id}', 'responded')">📩 Responded</button>
+        <button class="btn btn-outline btn-sm" onclick="updateJobStatus('${job._id}', 'assessment')">🧪 Assessment / OA</button>
+        <button class="btn btn-primary btn-sm" onclick="updateJobStatus('${job._id}', 'interview')">🎙️ Interview</button>
+        <button class="btn btn-outline btn-sm" onclick="updateJobStatus('${job._id}', 'offer')">🏆 Offer</button>
+        <button class="btn btn-ghost btn-sm" onclick="updateJobStatus('${job._id}', 'skipped')">❌ Skip</button>
       </div>
     </div>
 
@@ -1690,7 +1758,7 @@ function renderStep4(job) {
         ${!outreach ? `<button class="btn btn-primary btn-sm" onclick="generateColdOutreach('${job._id}')">Draft DMs</button>` : ""}
       </div>
       ${outreach ? `
-        <div style="display:flex;gap:8px;margin-bottom:10px;">
+        <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
           <a href="${escHtml(outreach.linkedinSearchUrl)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">
             🔎 Search Hiring Managers on LinkedIn
           </a>
@@ -1700,7 +1768,40 @@ function renderStep4(job) {
         </div>
         ${createCopyAnswerCardHtml("💬 LinkedIn Connection Note (<300 chars)", outreach.linkedinNote)}
         ${createCopyAnswerCardHtml("📄 Cold Email / InMail Subject & Body", `${outreach.emailSubject}\n\n${outreach.emailBody}`)}
-      ` : `<p style="font-size:0.8rem;color:var(--text-secondary);">Click 'Draft DMs' to generate high-converting outreach messages tailored to hiring managers at ${company}.</p>`}
+      ` : `<p style="font-size:0.8rem;color:var(--text-secondary);">Click 'Draft DMs' to generate high-converting outreach messages tailored to hiring managers at ${escHtml(company)}.</p>`}
+    </div>
+
+    <!-- 2026 Free Interview & Pay Stack (Aced/Pramp, NeetCode, Striver A2Z, Levels.fyi, AmbitionBox) -->
+    <div class="step-section-box">
+      <div class="step-box-header">
+        <span class="step-box-title" style="color:#38bdf8;">🎯 2026 Interview &amp; Offer Prep Stack (100% Free)</span>
+        <button class="btn btn-outline btn-sm" onclick="copyUnscriptedMockPrompt('${job._id}', this)">📋 Copy AI Mock Drill Prompt</button>
+      </div>
+      <div style="font-size:0.76rem;color:#94a3b8;margin-bottom:6px;">
+        Note: Google Interview Warmup retired in 2026 — use <strong>Aced Practice (formerly Pramp)</strong> for live 1-on-1 peer mocks or paste the copied mock prompt into any free AI chat for unscripted drills.
+      </div>
+      <div class="prep-grid">
+        <a href="https://www.tryexponent.com/practice" target="_blank" rel="noopener" class="prep-link-card">
+          <span class="prep-link-title">🗣️ Aced Practice (Pramp) ↗</span>
+          <span class="prep-link-sub">Free 30–45 min live 1-on-1 peer mock interviews (coding, system design, behavioral).</span>
+        </a>
+        <a href="https://neetcode.io/practice" target="_blank" rel="noopener" class="prep-link-card">
+          <span class="prep-link-title">🧩 NeetCode 150 / Blind 75 ↗</span>
+          <span class="prep-link-sub">Curated high-yield coding patterns with video explanations instead of random grinding.</span>
+        </a>
+        <a href="https://takeuforward.org/strivers-a2z-dsa-course/strivers-a2z-dsa-course-sheet-2/" target="_blank" rel="noopener" class="prep-link-card">
+          <span class="prep-link-title">🇮🇳 Striver's A2Z DSA Sheet ↗</span>
+          <span class="prep-link-sub">495 structured DSA, system design &amp; CS topics for India campus &amp; SWE interviews.</span>
+        </a>
+        <a href="https://www.levels.fyi/companies/${encodeURIComponent(compSlug)}/salaries" target="_blank" rel="noopener" class="prep-link-card">
+          <span class="prep-link-title">💰 Levels.fyi (${escHtml(company)}) ↗</span>
+          <span class="prep-link-sub">Verified global compensation bands (base, equity, bonus) before stating numbers.</span>
+        </a>
+        <a href="https://www.ambitionbox.com/salaries/${encodeURIComponent(compSlug)}-salaries" target="_blank" rel="noopener" class="prep-link-card">
+          <span class="prep-link-title">📊 AmbitionBox (${escHtml(company)}) ↗</span>
+          <span class="prep-link-sub">India-specific CTC benchmarks, notice-period insights, and company reviews.</span>
+        </a>
+      </div>
     </div>
 
     <!-- Technical Interview Prep Box -->
@@ -2104,6 +2205,65 @@ async function autofillForm(jobId) {
   }
 }
 
+async function runInstantAtsAudit(jobId) {
+  const container = document.getElementById(`instant-ats-audit-${jobId}`);
+  if (container) {
+    container.innerHTML = `<div style="color:#94a3b8;font-size:0.82rem;">⏳ Running free ATS keyword &amp; Google XYZ audit...</div>`;
+  }
+  try {
+    const res = await fetchWithRetry(`/api/jobs/${encodeURIComponent(jobId)}/ats-audit`, { method: "POST", timeoutMs: 12000 }, 1);
+    const data = await res.json();
+    if (!data.ok || !data.audit) throw new Error(data.error || "Audit failed");
+    const a = data.audit;
+    if (container) {
+      container.innerHTML = `
+        <div class="ats-audit-card" style="margin-bottom:0;">
+          <div class="ats-score-header">
+            <div class="ats-score-display">
+              <div class="ats-score-circle">${a.atsScore}%<span>ATS</span></div>
+              <div>
+                <div class="ats-score-title">🔎 Instant ATS Keyword Audit (${a.matchRate}% JD keyword fit)</div>
+                <div class="ats-score-sub">Single-Column Compliant: ${a.singleColumnCompliant ? "✅ Yes" : "No"} · ${a.matchedKeywords.length} matched · ${a.missingKeywords.length} gaps</div>
+              </div>
+            </div>
+          </div>
+          ${a.matchedKeywords.length ? `
+            <div class="kw-cloud-container">
+              <div class="kw-cloud-title">✅ Verified Matched Keywords (${a.matchedKeywords.length}):</div>
+              <div class="kw-pills-row">${a.matchedKeywords.map((k) => `<span class="kw-pill kw-pill-matched">✓ ${escHtml(k)}</span>`).join("")}</div>
+            </div>` : ""}
+          ${a.missingKeywords.length ? `
+            <div class="kw-cloud-container">
+              <div class="kw-cloud-title" style="color:#fbbf24;">⚠️ Missing / Unclaimed JD Keywords (${a.missingKeywords.length}):</div>
+              <div class="kw-pills-row">${a.missingKeywords.map((k) => `<span class="kw-pill kw-pill-gap">${escHtml(k)}</span>`).join("")}</div>
+            </div>` : ""}
+        </div>`;
+    }
+    showToast(`✅ ATS Audit complete: ${a.atsScore}%`);
+  } catch (e) {
+    if (container) {
+      container.innerHTML = `<div style="color:#f87171;font-size:0.82rem;">Audit notice: ${escHtml(e.message)}</div>`;
+    }
+  }
+}
+
+function copyUnscriptedMockPrompt(jobId, btn) {
+  const job = allJobs.find((j) => j._id === jobId);
+  if (!job) return;
+  const company = job.company_name || job.company || "Company";
+  const title = job.title || "Machine Learning Engineer";
+  const desc = (job.description || "").slice(0, 2000);
+  const prompt = `Act as a Senior Engineering Interviewer at ${company} interviewing ${CANDIDATE_PROFILE.fullName} for "${title}".
+Candidate Background: ${CANDIDATE_PROFILE.experienceSummary}
+
+Job Description:
+${desc}
+
+Run an unscripted 1-question-at-a-time mock interview (coding/ML systems + behavioral). Wait for my spoken/typed answer after each question, then give blunt interviewer feedback and a follow-up probe.`;
+  copyDirect(prompt, btn);
+  showToast("📋 Unscripted AI Mock Drill prompt copied!");
+}
+
 // =========================================================================
 // SCANNING HANDLERS
 // =========================================================================
@@ -2116,14 +2276,14 @@ async function scanJobs() {
   const sites = document.getElementById("scan-sites").value;
 
   btn.disabled = true;
-  btn.textContent = "⏳ Scanning Portals & Securing...";
+  btn.textContent = "⏳ Scanning All Portals & Securing...";
   status.classList.add("hidden");
-  showLoading("Scanning portals via JobSpy & Startups...\nVerifying listings through ai-job-search security guard...");
+  showLoading("Scanning Simplify GitHub, Unstop, Internshala, WTTJ, Wellfound, YC & JobSpy...\nVerifying listings through ai-job-search security guard...");
 
   try {
     const res = await fetchWithRetry(
       `/api/scan?search=${encodeURIComponent(query)}&location=${encodeURIComponent(location)}&sites=${encodeURIComponent(sites)}&results=15`,
-      { timeoutMs: 48000 },
+      { timeoutMs: 58000 },
       1,
       1200
     );
@@ -2145,10 +2305,6 @@ async function scanJobs() {
     if (data.new > 0) {
       document.querySelector('[data-view="jobs"]')?.click();
     }
-    if (query && query !== "all") {
-      const spInput = document.getElementById("social-project-query");
-      if (spInput) spInput.value = query;
-    }
   } catch (e) {
     console.error("Scan error:", e);
     const isNetwork = e.message.includes("fetch") || e.name === "AbortError" || e.name === "TypeError";
@@ -2160,7 +2316,7 @@ async function scanJobs() {
     status.classList.remove("hidden");
   } finally {
     btn.disabled = false;
-    btn.textContent = "🔍 Scan Portals (with Security Gate)";
+    btn.textContent = "🔍 Scan All Portals (with Security Gate)";
     hideLoading();
   }
 }
@@ -2172,16 +2328,17 @@ async function scanAts() {
   btn.disabled = true;
   btn.textContent = "⏳ Scanning ATS Boards...";
   status.classList.add("hidden");
-  showLoading("Scanning official career-ops ATS boards (Greenhouse, Lever, Ashby)...");
+  showLoading("Scanning official career-ops ATS boards (Greenhouse, Lever, Ashby, Workday)...");
 
   try {
-    const res = await fetchWithRetry("/api/scan-ats", { method: "POST", timeoutMs: 40000 }, 2, 1000);
+    const res = await fetchWithRetry("/api/scan-ats", { method: "POST", timeoutMs: 55000 }, 1, 1000);
     const data = await res.json();
     if (data.error) throw new Error(data.error);
 
     const count = data.totalFound || 0;
+    const newAdded = data.newAdded || 0;
     const portals = data.scannedPortals || 12;
-    status.textContent = `✅ ATS Scan complete: Scanned ${portals} portals (${count} matching listings tracked)!`;
+    status.textContent = `✅ ATS Scan complete: Scanned ${portals} portals (${count} found, ${newAdded} imported into Job Pilot)!`;
     status.className = "status-msg success";
     status.classList.remove("hidden");
 
@@ -2198,7 +2355,7 @@ async function scanAts() {
     status.classList.remove("hidden");
   } finally {
     btn.disabled = false;
-    btn.textContent = "📑 Scan ATS Boards (Greenhouse/Lever/Ashby)";
+    btn.textContent = "🏢 Scan & Import ATS Boards (Greenhouse/Lever/Ashby)";
     hideLoading();
   }
 }
@@ -2299,265 +2456,365 @@ function escHtml(str) {
 }
 
 // =========================================================================
-// RECOMMENDED PROJECTS (SOCIAL SHOWCASE SEARCH TAB)
+// OUTREACH RADAR (<24h HIRING POSTS + SEED FUNDING + 20/DAY TRACKER)
 // =========================================================================
 
-function getActiveRoleOrSearchTerm() {
-  const rawSearch = document.getElementById("job-search-input")?.value?.trim();
-  if (rawSearch) return rawSearch;
-  if (currentRoleFilter && currentRoleFilter !== "all") return `${currentRoleFilter} Engineer`;
-  const scanVal = document.getElementById("scan-query")?.value;
-  if (scanVal && scanVal !== "all") return scanVal;
-  return "Computer Vision Engineer";
+let outreachLeads = [];
+let outreachStats = { sentToday: 0, dailyGoal: 20, totalEmailed: 0, repliedCount: 0, replyRate: 0, pendingHighScore: 0 };
+let outreachApiUsage = [];
+let outreachConfigData = null;
+let currentOutreachSignal = "all";
+let currentOutreachStatus = "new";
+
+async function loadOutreachData() {
+  try {
+    const res = await fetchWithRetry("/api/outreach", { timeoutMs: 12000 }, 1);
+    const data = await res.json();
+    applyOutreachPayload(data);
+  } catch (e) {
+    console.warn("Outreach load notice:", e);
+  }
 }
 
-function updateJobSearchProjectsHint() {
-  const hintEl = document.getElementById("job-search-projects-hint-text");
-  if (!hintEl) return;
-  const term = getActiveRoleOrSearchTerm();
-  hintEl.innerHTML = `✨ Discover real projects people showcased on X, LinkedIn &amp; dev socials for <strong>"${escHtml(term)}"</strong>`;
+function applyOutreachPayload(data) {
+  if (!data) return;
+  outreachLeads = Array.isArray(data.leads) ? data.leads : [];
+  if (data.stats) outreachStats = data.stats;
+  if (Array.isArray(data.apiUsage)) outreachApiUsage = data.apiUsage;
+  if (data.config) outreachConfigData = data.config;
+
+  const sent = outreachStats.sentToday || 0;
+  const goal = outreachStats.dailyGoal || 20;
+  const pct = Math.min(100, Math.round((sent / Math.max(1, goal)) * 100));
+
+  setElText("outreach-sent-counter", `${sent} / ${goal} Sent Today`);
+  const fill = document.getElementById("outreach-progress-fill");
+  if (fill) fill.style.width = `${pct}%`;
+
+  const celeb = document.getElementById("outreach-celebrate-msg");
+  if (celeb) celeb.classList.toggle("hidden", sent < goal);
+
+  setElText("outreach-total-emailed", outreachStats.totalEmailed || 0);
+  setElText("outreach-reply-rate", `${outreachStats.replyRate || 0}%`);
+  setElText("outreach-pending-high", outreachStats.pendingHighScore || 0);
+  setElText("header-outreach-badge", outreachStats.pendingHighScore || outreachLeads.length || 0);
+  setElText("mobile-outreach-badge", outreachStats.pendingHighScore || outreachLeads.length || 0);
+
+  renderOutreachLeads();
+  renderOutreachQuotas();
 }
 
-function openRecommendedProjectsFromJobSearch() {
-  const term = getActiveRoleOrSearchTerm();
-  openRecommendedProjectsFor(term);
-}
-
-function openRecommendedProjectsFromScanner() {
-  const scanVal = document.getElementById("scan-query")?.value;
-  const term = scanVal && scanVal !== "all" ? scanVal : "Computer Vision Engineer";
-  openRecommendedProjectsFor(term);
-}
-
-function openRecommendedProjectsFor(roleOrQuery) {
-  const input = document.getElementById("social-project-query");
-  if (input && roleOrQuery) input.value = roleOrQuery;
-  document.querySelector('.tab-btn[data-view="recommended-projects"]')?.click();
-  searchRecommendedProjects(true);
-}
-
-function setSocialRolePreset(role) {
-  const input = document.getElementById("social-project-query");
-  if (input) input.value = role;
-  searchRecommendedProjects(true);
-}
-
-function setSocialPlatformFilter(platform) {
-  currentSocialPlatform = platform;
-  document.querySelectorAll(".social-platform-pills .filter-pill").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.platform === platform);
+function setOutreachSignalFilter(sig) {
+  currentOutreachSignal = sig;
+  document.querySelectorAll("[data-osignal]").forEach((p) => {
+    p.classList.toggle("active", p.dataset.osignal === sig);
   });
-  renderRecommendedProjects();
+  renderOutreachLeads();
 }
 
-function updateSavedProjectsCount() {
-  setElText("saved-projects-count", savedSocialProjects.length);
+function setOutreachStatusFilter(status) {
+  currentOutreachStatus = status;
+  document.querySelectorAll("[data-ostatus]").forEach((p) => {
+    p.classList.toggle("active", p.dataset.ostatus === status);
+  });
+  renderOutreachLeads();
 }
 
-function updateSocialDirectLinks(query) {
-  const clean = (query || "Computer Vision Engineer").trim();
-  setElText("social-query-label", clean);
-  const xLink = document.getElementById("direct-x-search-link");
-  const liLink = document.getElementById("direct-linkedin-search-link");
-  if (xLink) {
-    const q = encodeURIComponent(`("${clean}") (built OR project OR showcase OR demo)`);
-    xLink.href = `https://x.com/search?q=${q}&f=live`;
-  }
-  if (liLink) {
-    const q = encodeURIComponent(`${clean} project built demo`);
-    liLink.href = `https://www.linkedin.com/search/results/content/?keywords=${q}&sortBy=%22relevance%22`;
-  }
+function formatRelativeTime(iso) {
+  if (!iso) return "Just now";
+  const ts = new Date(iso).getTime();
+  if (Number.isNaN(ts)) return "Recent";
+  const diffMin = Math.max(1, Math.floor((Date.now() - ts) / 60000));
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  return `${Math.floor(diffHr / 24)}d ago`;
 }
 
-async function searchRecommendedProjects(forceRefresh = false) {
-  const input = document.getElementById("social-project-query");
-  const query = (input?.value || "Computer Vision Engineer").trim() || "Computer Vision Engineer";
-  updateSocialDirectLinks(query);
+function renderOutreachLeads() {
+  const container = document.getElementById("outreach-leads-list");
+  if (!container) return;
 
-  if (!forceRefresh && lastSocialQuery.toLowerCase() === query.toLowerCase() && recommendedProjects.length > 0) {
-    renderRecommendedProjects();
+  const q = (document.getElementById("outreach-search-input")?.value || "").trim().toLowerCase();
+
+  const filtered = outreachLeads.filter((lead) => {
+    if (currentOutreachSignal !== "all" && lead.signal_type !== currentOutreachSignal) return false;
+
+    const contacts = lead.contacts || [];
+    if (currentOutreachStatus !== "all") {
+      if (contacts.length === 0) {
+        if (currentOutreachStatus !== "new") return false;
+      } else if (!contacts.some((c) => (c.status || "new") === currentOutreachStatus)) {
+        return false;
+      }
+    }
+
+    if (q) {
+      const contactBlob = contacts.map((c) => `${c.name} ${c.role} ${c.email || ""}`).join(" ");
+      const blob = `${lead.company_name} ${lead.company_domain || ""} ${lead.one_line_summary || ""} ${lead.role_mentioned || ""} ${lead.matched_proof_hook || ""} ${contactBlob}`.toLowerCase();
+      if (!blob.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">📡</div>
+        <p>No leads match the current filters. Try <strong>All</strong> status or run <strong>📡 Scan Radar</strong> / <strong>+ Quick Add Lead</strong>.</p>
+      </div>`;
     return;
   }
 
-  const btn = document.getElementById("btn-search-social-projects");
-  const list = document.getElementById("recommended-projects-list");
-  const meta = document.getElementById("recommended-projects-meta");
+  container.innerHTML = filtered.map((lead) => {
+    const isHiring = lead.signal_type === "hiring_post";
+    const sigBadge = isHiring
+      ? `<span class="tag-badge badge-early-bird">⚡ Hiring &lt;24h</span>`
+      : `<span class="tag-badge badge-direct-ats">🌱 Seed Round</span>`;
+    const platBadge = `<span class="tag-badge badge-portal">${escHtml(lead.source_platform || "web")}</span>`;
+    const score = lead.relevance_score ?? 8;
+    const relTime = formatRelativeTime(lead.published_at || lead.created_at);
+    const domain = lead.company_domain ? escHtml(lead.company_domain) : "";
 
+    const contacts = (lead.contacts || []).slice(0, 3);
+    const contactsHtml = contacts.map((c) => {
+      const conf = (c.confidence || "missing").toLowerCase();
+      const confLabel = conf === "verified" ? "Verified" : conf === "scraped" ? "Scraped" : conf === "likely" ? "Likely" : conf === "guessed" ? "Guessed" : "Missing";
+      const confTooltip = conf === "guessed"
+        ? 'title="MX-verified guess — paste & hover in Gmail Compose to check profile photo"'
+        : "";
+      const email = c.email || "";
+      const subject = encodeURIComponent(`${lead.role_mentioned || "AI/ML Engineer"} — ${lead.company_name}`);
+      const gmailUrl = email
+        ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email)}&su=${subject}`
+        : `https://mail.google.com/mail/?view=cm&fs=1&su=${subject}`;
+
+      return `
+        <div class="outreach-contact-row">
+          <div class="outreach-contact-main">
+            <div class="outreach-contact-identity">
+              <span class="outreach-contact-name">${escHtml(c.name)} <span style="font-weight:500;color:var(--text-muted);">— ${escHtml(c.role || "Founder")}</span></span>
+              <div class="outreach-contact-email-line">
+                <span>${email ? escHtml(email) : "No email found yet"}</span>
+                ${email ? `<button class="btn-copy-chip" onclick="copyDirect('${escHtml(email)}', this)">📋 Copy</button>` : ""}
+                <span class="conf-badge conf-${escHtml(conf)}" ${confTooltip}>${confLabel}</span>
+              </div>
+            </div>
+
+            <div class="outreach-contact-actions">
+              <select class="outreach-status-select" onchange="updateOutreachContactField('${c.id}', { status: this.value })" aria-label="Contact status">
+                <option value="new" ${c.status === "new" ? "selected" : ""}>New</option>
+                <option value="emailed" ${c.status === "emailed" ? "selected" : ""}>Emailed</option>
+                <option value="replied" ${c.status === "replied" ? "selected" : ""}>Replied</option>
+                <option value="skipped" ${c.status === "skipped" ? "selected" : ""}>Skipped</option>
+              </select>
+              <a href="${gmailUrl}" target="_blank" rel="noopener" class="btn btn-primary btn-sm" title="Opens Gmail Compose with blank body for manual 4-line email">
+                ✉️ Compose in Gmail
+              </a>
+              ${c.status !== "emailed" && c.status !== "replied" ? `
+                <button class="btn btn-success btn-sm" onclick="updateOutreachContactField('${c.id}', { status: 'emailed' })">
+                  ✅ Mark Emailed
+                </button>` : ""}
+              <button class="btn btn-ghost btn-sm" onclick="toggleOutreachNotes('${c.id}')" title="Inline follow-up notes">📝</button>
+            </div>
+          </div>
+
+          <div id="outreach-notes-wrap-${c.id}" class="outreach-notes-box ${c.notes ? "" : "hidden"}">
+            <input id="outreach-note-input-${c.id}" type="text" class="outreach-notes-input" value="${escHtml(c.notes || "")}" placeholder="Add follow-up note (e.g. Sent TFLite metric, follow up Friday)..." onkeydown="if(event.key==='Enter'){saveOutreachNote('${c.id}');}">
+            <button class="btn btn-outline btn-sm" onclick="saveOutreachNote('${c.id}')">Save</button>
+          </div>
+        </div>`;
+    }).join("");
+
+    return `
+      <article class="outreach-card">
+        <div class="outreach-card-header">
+          <div>
+            <div class="outreach-company-title">
+              <span>${escHtml(lead.company_name)}</span>
+              ${domain ? `<a href="https://${domain}" target="_blank" rel="noopener" class="outreach-domain-link">${domain} ↗</a>` : ""}
+              ${sigBadge}
+              ${platBadge}
+            </div>
+            <div style="font-size:0.76rem;color:var(--text-muted);margin-top:3px;">
+              Role: <strong style="color:#e2e8f0;">${escHtml(lead.role_mentioned || "AI/ML Engineer")}</strong> · ${relTime}
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="badge-score-pill score-apply">${score}/10</span>
+            ${lead.source_url ? `<a href="${escHtml(lead.source_url)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm" title="Open original post/article">↗ Post</a>` : ""}
+          </div>
+        </div>
+
+        <div class="outreach-summary-line">${escHtml(lead.one_line_summary || lead.title || "")}</div>
+
+        ${lead.matched_proof_hook ? `
+          <div class="outreach-hook-banner">
+            <strong>🎯 Matched Proof Hook:</strong> ${escHtml(lead.matched_proof_hook)}
+          </div>` : ""}
+
+        <div class="outreach-contacts-list">
+          ${contactsHtml || `<div style="font-size:0.78rem;color:var(--text-muted);">No contacts extracted yet.</div>`}
+        </div>
+      </article>`;
+  }).join("");
+}
+
+async function updateOutreachContactField(contactId, updates) {
+  try {
+    const res = await fetchWithRetry(`/api/outreach/contacts/${encodeURIComponent(contactId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(updates),
+      timeoutMs: 12000,
+    }, 1);
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || "Update failed");
+    applyOutreachPayload(data);
+    if (updates.status === "emailed") {
+      showToast(`✅ Marked emailed (${data.stats?.sentToday || 0} / ${data.stats?.dailyGoal || 20} today)`);
+    } else if (updates.status) {
+      showToast(`Updated contact status to ${updates.status}`);
+    } else if (updates.notes !== undefined) {
+      showToast("📝 Note saved");
+    }
+  } catch (e) {
+    alert("Outreach update error: " + e.message);
+  }
+}
+
+function toggleOutreachNotes(contactId) {
+  const wrap = document.getElementById(`outreach-notes-wrap-${contactId}`);
+  if (wrap) wrap.classList.toggle("hidden");
+}
+
+function saveOutreachNote(contactId) {
+  const input = document.getElementById(`outreach-note-input-${contactId}`);
+  if (!input) return;
+  updateOutreachContactField(contactId, { notes: input.value.trim() });
+}
+
+async function runOutreachRadarScan(dryRun = false) {
+  const btn = document.getElementById("btn-run-outreach-scan");
   if (btn) {
     btn.disabled = true;
-    btn.textContent = "⏳ Searching Social Showcases...";
+    btn.textContent = dryRun ? "⏳ Dry-Run..." : "⏳ Scanning...";
   }
-  if (list) {
-    list.innerHTML = `
-      <div class="empty-state" style="grid-column:1 / -1;">
-        <div class="empty-icon">🔍</div>
-        <p>Searching X/Twitter, LinkedIn, Hacker News, Dev.to, Hugging Face, Medium &amp; GitHub for <strong>${escHtml(query)}</strong> projects...</p>
-      </div>`;
-  }
-  if (meta) meta.classList.add("hidden");
-
+  showLoading(dryRun
+    ? "Running Outreach Radar dry-run (mock RSS + Serper + heuristic proof-hook + email waterfall)..."
+    : "Scanning <24h LinkedIn/X hiring posts (Serper) & 48h seed funding RSS feeds...");
   try {
-    const res = await fetchWithRetry(
-      `/api/recommended-projects?query=${encodeURIComponent(query)}&platform=all`,
-      { timeoutMs: 32000 },
-      1,
-      800
-    );
+    const res = await fetchWithRetry("/api/outreach/scan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source: "all", dryRun }),
+      timeoutMs: 50000,
+    }, 0);
     const data = await res.json();
-    if (data.error && (!data.projects || data.projects.length === 0)) {
-      throw new Error(data.error);
-    }
-
-    recommendedProjects = data.projects || [];
-    lastSocialQuery = query;
-    lastSocialSources = data.sources || {};
-
-    if (data.socialSearchLinks?.xUrl) {
-      const xLink = document.getElementById("direct-x-search-link");
-      if (xLink) xLink.href = data.socialSearchLinks.xUrl;
-    }
-    if (data.socialSearchLinks?.linkedinUrl) {
-      const liLink = document.getElementById("direct-linkedin-search-link");
-      if (liLink) liLink.href = data.socialSearchLinks.linkedinUrl;
-    }
-
-    setElText("header-projects-badge", recommendedProjects.length);
-    updateSavedProjectsCount();
-    renderRecommendedProjects();
+    if (!res.ok || data.error) throw new Error(data.error || "Radar scan failed");
+    applyOutreachPayload(data);
+    const r = data.result || {};
+    showToast(`📡 Radar ${dryRun ? "dry-run" : "scan"}: ${r.qualified_count || 0} qualified leads (raw: ${r.raw_count || 0})`);
   } catch (e) {
-    console.error("Social projects search error:", e);
-    if (list) {
-      list.innerHTML = `
-        <div class="empty-state" style="grid-column:1 / -1;">
-          <div class="empty-icon">⚠️</div>
-          <p>Could not fetch social project showcases: ${escHtml(e.message)}</p>
-          <button class="btn btn-primary btn-sm" style="margin-top:10px;" onclick="searchRecommendedProjects(true)">↻ Try Again</button>
-        </div>`;
-    }
+    alert("Radar scan notice: " + e.message);
   } finally {
+    hideLoading();
     if (btn) {
       btn.disabled = false;
-      btn.textContent = "🔎 Search Social Projects";
+      btn.textContent = "📡 Scan Radar";
     }
   }
 }
 
-function toggleSaveRecommendedProject(projectId) {
-  const existingIdx = savedSocialProjects.findIndex((p) => p.id === projectId);
-  if (existingIdx !== -1) {
-    savedSocialProjects.splice(existingIdx, 1);
-    showToast("Removed from saved project ideas");
-  } else {
-    const found = recommendedProjects.find((p) => p.id === projectId);
-    if (!found) return;
-    savedSocialProjects.unshift(found);
-    showToast(`Saved "${found.projectName}" to Ideas`);
-  }
-  try {
-    localStorage.setItem(SAVED_PROJECTS_KEY, JSON.stringify(savedSocialProjects.slice(0, 40)));
-  } catch {}
-  updateSavedProjectsCount();
-  renderRecommendedProjects();
+function openQuickAddLeadModal() {
+  document.getElementById("quick-add-modal")?.classList.remove("hidden");
 }
 
-function renderRecommendedProjects() {
-  const list = document.getElementById("recommended-projects-list");
-  const meta = document.getElementById("recommended-projects-meta");
-  if (!list) return;
+function closeQuickAddLeadModal() {
+  document.getElementById("quick-add-modal")?.classList.add("hidden");
+}
 
-  const savedIds = new Set(savedSocialProjects.map((p) => p.id));
-  let items = currentSocialPlatform === "saved" ? savedSocialProjects : recommendedProjects;
-
-  if (currentSocialPlatform !== "all" && currentSocialPlatform !== "saved") {
-    items = items.filter((p) => p.platformKey === currentSocialPlatform);
-  }
-
-  if (meta) {
-    const sourceSummary = Object.entries(lastSocialSources || {})
-      .filter(([, count]) => count > 0)
-      .map(([name, count]) => `${name}: ${count}`)
-      .join(" · ");
-    meta.innerHTML = `
-      <span>Showing <strong>${items.length}</strong> showcased project(s) for <strong>${escHtml(lastSocialQuery || getActiveRoleOrSearchTerm())}</strong></span>
-      <span>${sourceSummary ? `Sources: ${escHtml(sourceSummary)}` : ""}</span>
-    `;
-    meta.classList.remove("hidden");
-  }
-
-  if (items.length === 0) {
-    list.innerHTML = `
-      <div class="empty-state" style="grid-column:1 / -1;">
-        <div class="empty-icon">✨</div>
-        <p>${
-          currentSocialPlatform === "saved"
-            ? "No saved project ideas yet. Click '📌 Save Idea' on any showcased project!"
-            : "No showcased posts returned for this source filter. Try '🌐 All Platforms' or use the live X / LinkedIn search buttons above."
-        }</p>
-      </div>`;
+async function submitQuickAddLead() {
+  const companyName = document.getElementById("qa-company")?.value?.trim();
+  if (!companyName) {
+    alert("Please enter a company name.");
     return;
   }
-
-  const platformIcon = {
-    x: "𝕏",
-    linkedin: "💼",
-    hackernews: "🟧",
-    devto: "👩‍💻",
-    huggingface: "🤗",
-    medium: "✍️",
-    github: "🐙",
+  const payload = {
+    company_name: companyName,
+    company_domain: document.getElementById("qa-domain")?.value?.trim() || "",
+    signal_type: document.getElementById("qa-signal-type")?.value || "hiring_post",
+    role_mentioned: document.getElementById("qa-role")?.value?.trim() || "AI / ML Engineer",
+    source_url: document.getElementById("qa-source-url")?.value?.trim() || "",
+    one_line_summary: document.getElementById("qa-summary")?.value?.trim() || "",
+    matched_proof_hook: document.getElementById("qa-proof-hook")?.value?.trim() || "",
+    contact_name: document.getElementById("qa-contact-name")?.value?.trim() || "",
+    contact_role: document.getElementById("qa-contact-role")?.value?.trim() || "Founder / CTO",
+    contact_email: document.getElementById("qa-contact-email")?.value?.trim() || "",
   };
 
-  list.innerHTML = items.map((proj) => {
-    const isSaved = savedIds.has(proj.id);
-    const pKey = proj.platformKey || "github";
-    const icon = platformIcon[pKey] || "🚀";
-    // Job Type Badge (Intern / Contract)
-  const jType = detectJobTypeClient(job);
-  const typeBadgeHtml =
-    jType === "internship"
-      ? `<span class="tag-badge" style="background:rgba(56,189,248,0.14);color:#38bdf8;border:1px solid rgba(56,189,248,0.35);">🎓 Internship</span>`
-      : jType === "contract"
-      ? `<span class="tag-badge" style="background:rgba(245,158,11,0.14);color:#fbbf24;border:1px solid rgba(245,158,11,0.35);">📝 Contract</span>`
-      : "";
+  try {
+    const res = await fetchWithRetry("/api/outreach/quick-add", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      timeoutMs: 12000,
+    }, 1);
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || "Could not add lead");
+    applyOutreachPayload(data);
+    closeQuickAddLeadModal();
+    ["qa-company", "qa-domain", "qa-source-url", "qa-summary", "qa-contact-name", "qa-contact-email"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.value = "";
+    });
+    showToast(`✅ Added lead: ${companyName}`);
+  } catch (e) {
+    alert("Error adding lead: " + e.message);
+  }
+}
 
-  return `
-      <article class="social-project-card">
-        <div class="social-card-top">
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <span class="platform-badge platform-${escHtml(pKey)}">${icon} ${escHtml(proj.platform)}</span>
-            ${proj.targetRole ? `<span class="tag-badge badge-role">🎯 ${escHtml(proj.targetRole)}</span>` : ""}
+function renderOutreachQuotas() {
+  const barsEl = document.getElementById("outreach-quota-bars");
+  if (barsEl) {
+    barsEl.innerHTML = (outreachApiUsage || []).map((q) => {
+      const pct = Math.min(100, Math.round(((q.used_count || 0) / Math.max(1, q.monthly_limit || 1)) * 100));
+      const color = pct >= 90 ? "#f43f5e" : pct >= 70 ? "#f59e0b" : "#10b981";
+      return `
+        <div class="quota-card">
+          <div class="ats-meter-label">
+            <span style="text-transform:uppercase;color:#f8fafc;">${escHtml(q.provider)}</span>
+            <strong style="color:${color};">${q.used_count} / ${q.monthly_limit}</strong>
           </div>
-          <span class="social-engagement">${escHtml(proj.engagement || "")}</span>
-        </div>
+          <div class="ats-meter-track">
+            <div class="ats-meter-fill" style="width:${pct}%;background:${color};"></div>
+          </div>
+          <div style="font-size:0.68rem;color:var(--text-muted);margin-top:4px;">Month: ${escHtml(q.month_key)}</div>
+        </div>`;
+    }).join("");
+  }
 
-        <div class="project-what-box">
-          <div class="project-what-label">What the Project Was</div>
-          <div class="project-what-title">${escHtml(proj.projectName)}</div>
-          <div class="project-author-line">By <strong>${escHtml(proj.author || "Builder")}</strong> · Post: ${escHtml(proj.postTitle)}</div>
-        </div>
+  const cfg = outreachConfigData;
+  if (!cfg) return;
 
-        <div>
-          <div class="project-what-label" style="color:#a78bfa;">Project Description</div>
-          <p class="project-desc-text">${escHtml(proj.projectDescription)}</p>
-        </div>
+  const proofEl = document.getElementById("outreach-proof-points");
+  if (proofEl) {
+    proofEl.innerHTML = (cfg.proofPoints || []).map((p) => `
+      <div class="quota-code-row">
+        <strong style="color:#34d399;">${escHtml(p.title)}:</strong> ${escHtml(p.hook)}
+      </div>`).join("");
+  }
 
-        ${proj.roleRelevance ? `<div class="project-role-fit">💡 <strong>Why it works for this role:</strong> ${escHtml(proj.roleRelevance)}</div>` : ""}
+  const dorksEl = document.getElementById("outreach-dorks-list");
+  if (dorksEl) {
+    dorksEl.innerHTML = (cfg.serperQueries || []).map((q, idx) => `
+      <div class="quota-code-row"><strong style="color:#fbbf24;">#${idx + 1}</strong> ${escHtml(q)}</div>`).join("");
+  }
 
-        ${proj.techTags && proj.techTags.length > 0 ? `
-        <div class="job-meta-tags">
-          ${proj.techTags.map((t) => `<span class="tag-badge">${escHtml(t)}</span>`).join("")}
-        </div>` : ""}
-
-        <div class="social-card-actions">
-          <a href="${escHtml(proj.postUrl)}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">
-            🔗 View Original Post
-          </a>
-          ${proj.demoUrl ? `<a href="${escHtml(proj.demoUrl)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">🚀 Live Demo</a>` : ""}
-          <button class="btn btn-ghost btn-sm" onclick="toggleSaveRecommendedProject('${escHtml(proj.id)}')">
-            ${isSaved ? "✅ Saved" : "📌 Save Idea"}
-          </button>
-        </div>
-      </article>
-    `;
-  }).join("");
+  const rssEl = document.getElementById("outreach-rss-list");
+  if (rssEl) {
+    rssEl.innerHTML = (cfg.rssFeeds || []).map((r) => `
+      <div class="quota-code-row"><strong style="color:#a78bfa;">${escHtml(r.platform)}:</strong> ${escHtml(r.url)}</div>`).join("");
+  }
 }

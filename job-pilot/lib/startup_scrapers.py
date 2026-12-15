@@ -9,11 +9,29 @@ import urllib.request
 from datetime import datetime
 from bs4 import BeautifulSoup
 
+try:
+    from curl_cffi import requests as cffi_requests
+except ImportError:
+    cffi_requests = None
+
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "en-US,en;q=0.9",
 }
+
+
+def _fetch_html(url, timeout=12):
+    if cffi_requests is not None:
+        try:
+            r = cffi_requests.get(url, headers=HEADERS, impersonate="chrome124", timeout=timeout)
+            if r.status_code < 400 and r.text:
+                return r.text
+        except Exception:
+            pass
+    req = urllib.request.Request(url, headers=HEADERS)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read().decode("utf-8", errors="ignore")
 
 
 def _resolve_role_slugs(query="machine-learning-engineer"):
@@ -82,8 +100,7 @@ def scrape_wellfound(query="machine-learning-engineer", location="india", max_re
         req = urllib.request.Request(url, headers=HEADERS)
 
         try:
-            with urllib.request.urlopen(req, timeout=12) as resp:
-                html = resp.read().decode("utf-8", errors="ignore")
+            html = _fetch_html(url, timeout=12)
 
             soup = BeautifulSoup(html, "html.parser")
             next_data = soup.find("script", id="__NEXT_DATA__")
@@ -175,62 +192,80 @@ def scrape_wellfound(query="machine-learning-engineer", location="india", max_re
 
 
 def scrape_yc(query="engineering", location="india", max_results=15):
-    """Scrape Y Combinator (Work at a Startup) job listings."""
-    loc_lower = location.lower()
-    role_path = "software-engineer"
-    q_lower = query.lower()
+    """Scrape Y Combinator (Work at a Startup) job & internship listings."""
+    loc_lower = (location or "").lower()
+    role_paths = []
+    q_lower = (query or "").lower()
 
-    if "ai" in q_lower or "machine" in q_lower or "deep" in q_lower or "vision" in q_lower or "intern" in q_lower or "contract" in q_lower:
-        role_path = "ai-engineer"
-
-    if "india" in loc_lower or "bengaluru" in loc_lower or "delhi" in loc_lower:
-        url = f"https://www.ycombinator.com/jobs/role/{role_path}/india"
+    if not q_lower or q_lower in ("all", "all roles", "all target roles"):
+        role_paths = ["ai-engineer", "software-engineer"]
+    elif "ai" in q_lower or "machine" in q_lower or "deep" in q_lower or "vision" in q_lower or "intern" in q_lower or "contract" in q_lower:
+        role_paths = ["ai-engineer", "software-engineer"]
     else:
-        url = f"https://www.ycombinator.com/jobs/role/{role_path}"
+        role_paths = ["software-engineer"]
 
-    req = urllib.request.Request(url, headers=HEADERS)
+    urls = []
+    for rp in role_paths:
+        if "india" in loc_lower or "bengaluru" in loc_lower or "delhi" in loc_lower:
+            urls.append((f"https://www.ycombinator.com/jobs/role/{rp}/india", "India / Remote"))
+            urls.append((f"https://www.ycombinator.com/jobs/role/{rp}/remote", "Remote"))
+        elif "remote" in loc_lower:
+            urls.append((f"https://www.ycombinator.com/jobs/role/{rp}/remote", "Remote"))
+        else:
+            urls.append((f"https://www.ycombinator.com/jobs/role/{rp}", "Remote / Global"))
+
     jobs = []
+    seen_urls = set()
 
-    try:
-        with urllib.request.urlopen(req, timeout=12) as r:
-            html = r.read().decode("utf-8", errors="ignore")
+    for url, default_loc in urls:
+        if len(jobs) >= max_results:
+            break
+        try:
+            html = _fetch_html(url, timeout=12)
+            soup = BeautifulSoup(html, "html.parser")
 
-        soup = BeautifulSoup(html, "html.parser")
+            for a in soup.find_all("a", href=re.compile(r"/companies/[^/]+/jobs/[^/]+")):
+                raw_title = a.get_text(strip=True)
+                if not raw_title:
+                    continue
 
-        for a in soup.find_all("a", href=re.compile(r"/companies/[^/]+/jobs/[^/]+")):
-            raw_title = a.get_text(strip=True)
-            if not raw_title:
-                continue
+                href = a["href"]
+                job_url = "https://www.ycombinator.com" + href if href.startswith("/") else href
+                if job_url in seen_urls:
+                    continue
+                seen_urls.add(job_url)
 
-            href = a["href"]
-            job_url = "https://www.ycombinator.com" + href if href.startswith("/") else href
+                comp_match = re.search(r"/companies/([^/]+)/jobs", href)
+                company = comp_match.group(1).replace("-", " ").title() if comp_match else "YC Startup"
 
-            comp_match = re.search(r"/companies/([^/]+)/jobs", href)
-            company = comp_match.group(1).replace("-", " ").title() if comp_match else "YC Startup"
+                comp = None
+                comp_search = re.search(r"((?:\$|₹)[\d,]+k?[\s–-]+(?:\$|₹)?[\d,]+k?(?:/yr|/mo)?|(?:\$|₹)[\d,]+k?(?:/yr|/mo)?)", raw_title, re.IGNORECASE)
+                if comp_search:
+                    comp = comp_search.group(1)
 
-            comp = None
-            comp_search = re.search(r"(\$[\d,]+k?[\s–-]+[\$\d,]+k?/yr|\$[\d,]+k?/yr)", raw_title, re.IGNORECASE)
-            if comp_search:
-                comp = comp_search.group(1)
+                t_low = raw_title.lower()
+                jtype = "internship" if "intern" in t_low else ("contract" if any(k in t_low for k in ("contract", "freelance", "consultant")) else "full-time")
+                today_str = datetime.utcnow().strftime("%Y-%m-%d")
 
-            today_str = datetime.utcnow().strftime("%Y-%m-%d")
+                jobs.append({
+                    "site": "yc",
+                    "title": raw_title,
+                    "company": company,
+                    "company_name": company,
+                    "location": default_loc,
+                    "job_url": job_url,
+                    "job_url_direct": job_url,
+                    "is_remote": "remote" in default_loc.lower(),
+                    "is_direct_ats": True,
+                    "description": f"Role at YC-backed startup {company}: {raw_title}.\nApply directly through Y Combinator Work at a Startup.",
+                    "compensation": comp,
+                    "job_type": jtype,
+                    "date_posted": today_str,
+                })
+                if len(jobs) >= max_results:
+                    break
 
-            jobs.append({
-                "site": "yc",
-                "title": raw_title,
-                "company": company,
-                "company_name": company,
-                "location": "India / Remote" if "india" in url else "Remote",
-                "job_url": job_url,
-                "description": f"Role at YC-backed startup {company}: {raw_title}.\nApply directly through Y Combinator Work at a Startup.",
-                "compensation": comp,
-                "job_type": "full-time",
-                "date_posted": today_str,
-            })
-            if len(jobs) >= max_results:
-                break
-
-    except Exception as e:
-        print(f"[YC Scraper] Error: {e}", file=sys.stderr)
+        except Exception as e:
+            print(f"[YC Scraper] Error ({url}): {e}", file=sys.stderr)
 
     return jobs

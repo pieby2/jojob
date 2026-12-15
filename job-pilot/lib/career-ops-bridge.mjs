@@ -258,15 +258,89 @@ export async function updateCareerOpsStatus(company, state, role) {
 }
 
 /**
- * Scan direct ATS portals (Greenhouse, Lever, Ashby, etc.)
+ * Infer ATS site label from URL
+ */
+function inferAtsSite(url = "") {
+  const u = url.toLowerCase();
+  if (u.includes("greenhouse.io")) return "greenhouse";
+  if (u.includes("lever.co")) return "lever";
+  if (u.includes("ashbyhq.com")) return "ashby";
+  if (u.includes("myworkdayjobs.com") || u.includes("workday.com")) return "workday";
+  if (u.includes("smartrecruiters.com")) return "smartrecruiters";
+  if (u.includes("welcometothejungle.com")) return "wttj";
+  if (u.includes("ycombinator.com") || u.includes("workatastartup.com")) return "yc";
+  if (u.includes("remotive.com")) return "remotive";
+  if (u.includes("arbeitnow.com")) return "arbeitnow";
+  if (u.includes("himalayas.app")) return "himalayas";
+  return "ats-direct";
+}
+
+/**
+ * Parse pending jobs from career-ops/data/pipeline.md written by scan.mjs
+ */
+function parseCareerOpsPipelinePending() {
+  const pipelinePath = join(CAREER_OPS_DIR, "data", "pipeline.md");
+  if (!existsSync(pipelinePath)) return [];
+  const raw = readFileSync(pipelinePath, "utf-8");
+  const pendingMatch = raw.match(/## Pending([\s\S]*?)(?=\n## |$)/i);
+  if (!pendingMatch) return [];
+
+  const lines = pendingMatch[1].split("\n");
+  const jobs = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("- [")) continue;
+    // Standard appendToPipeline format: - [ ] https://url | Company | Title | Location | ...
+    const body = trimmed.replace(/^- \[[ xX]\]\s*/, "");
+    const parts = body.split("|").map((p) => p.trim());
+    const url = parts[0] && /^https?:\/\//i.test(parts[0]) ? parts[0] : (body.match(/https?:\/\/[^\s|]+/)?.[0] || "");
+    if (!url) continue;
+
+    const company = parts[1] && !parts[1].startsWith("http") ? parts[1] : "Direct ATS Company";
+    const title = parts[2] || "Engineering Role";
+    let location = "Remote / Global";
+    let postedAt = new Date().toISOString().slice(0, 10);
+    for (const seg of parts.slice(3)) {
+      if (seg.startsWith("posted:")) {
+        postedAt = seg.replace("posted:", "").trim();
+      } else if (!seg.includes(":") && seg.length > 1) {
+        location = seg;
+      }
+    }
+
+    const tLow = title.toLowerCase();
+    const job_type = tLow.includes("intern") ? "internship" : (tLow.includes("contract") || tLow.includes("freelance") ? "contract" : "full-time");
+
+    jobs.push({
+      site: inferAtsSite(url),
+      title,
+      company,
+      company_name: company,
+      location,
+      job_url: url,
+      job_url_direct: url,
+      is_direct_ats: true,
+      is_remote: location.toLowerCase().includes("remote") || tLow.includes("remote"),
+      job_type,
+      date_posted: postedAt,
+      description: `Direct ATS listing discovered via career-ops (${inferAtsSite(url)}): ${title} at ${company} (${location}). Apply directly on the company's ATS career page.`,
+    });
+  }
+  return jobs;
+}
+
+/**
+ * Scan direct ATS portals (Greenhouse, Lever, Ashby, Workday, etc.)
  */
 export async function scanCareerOpsATS() {
   try {
-    const { stdout } = await runCareerOpsCmd("node", ["scan.mjs", "--since", "3", "--quiet"], 25000);
-    return { success: true, log: stdout };
+    const { stdout } = await runCareerOpsCmd("node", ["scan.mjs", "--since", "7", "--quiet"], 45000);
+    const jobs = parseCareerOpsPipelinePending();
+    return { success: true, log: stdout, jobs };
   } catch (e) {
     console.warn("[scanCareerOpsATS] Notice:", e.message);
-    return { success: true, log: `Scan process notice: ${e.message}`, notice: e.message };
+    const jobs = parseCareerOpsPipelinePending();
+    return { success: true, log: `Scan process notice: ${e.message}`, notice: e.message, jobs };
   }
 }
 

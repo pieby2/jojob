@@ -1083,3 +1083,339 @@ function escHtml(str) {
   if (!str) return "";
   return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
+
+// ═══════════════════════════════════════════
+// INSTANT OFFLINE ATS KEYWORD GAP AUDIT (Jobscan / Resume Worded Style)
+// ═══════════════════════════════════════════
+export function auditResumeAgainstJd({ jobTitle = "", description = "", tailoredResume = null }) {
+  const { cv } = loadCandidateData();
+  const projects = loadProjects();
+  const jdKeywords = extractJdKeywords(jobTitle, description);
+  const verifiedJdKeywords = filterVerifiedKeywords(jdKeywords, cv, projects);
+
+  // Build effective resume data from either existing tailoredResume or canonical CV + projects
+  const effectiveData = tailoredResume || {
+    headline: jobTitle || "Machine Learning Engineer",
+    summary: cv.slice(0, 600),
+    competencies: verifiedJdKeywords.slice(0, 8),
+    experienceBullets: [
+      "Trained and evaluated YOLOv8 and YOLOv9 object detection models achieving 92%+ mAP on mobile camera inputs.",
+      "Optimized edge inference to sub-100ms latency via INT8/FP16 quantization, structured pruning, and TensorRT/TFLite.",
+      "Built on-device computer vision features with MobileNetV3-Small, U-Net segmentation, and OpenCV preprocessing.",
+      "Designed an online-learning feedback loop to sustain production accuracy under distribution shift.",
+    ],
+    selectedProjects: projects.slice(0, 2).map((p) => ({
+      id: p.id,
+      name: p.name,
+      period: p.period,
+      demoUrl: p.demoUrl,
+      repoUrl: p.repoUrl,
+      description: p.description,
+      techLine: (p.techStack || []).join(", "),
+      bullets: (p.bullets || []).slice(0, 2),
+    })),
+    skillsCategories: {
+      "Core ML & CV": "PyTorch, TensorFlow, TFLite, TensorRT, ONNX, OpenCV, YOLOv8/v9, U-Net, Scikit-Learn",
+      "Languages & Systems": "Python, C++, CUDA, SQL, Bash, JavaScript, FastAPI, Docker, Kubernetes, AWS",
+    },
+  };
+
+  const scoreObj = computeAtsScore(effectiveData, jdKeywords, verifiedJdKeywords);
+  return {
+    ...scoreObj,
+    totalJdKeywords: jdKeywords.length,
+    verifiedJdKeywords,
+    singleColumnCompliant: true,
+    isTailored: Boolean(tailoredResume),
+  };
+}
+
+// ═══════════════════════════════════════════
+// JAKE'S RESUME OVERLEAF LATEX (.TEX) EXPORT
+// ═══════════════════════════════════════════
+function escTex(str = "") {
+  return String(str)
+    .replace(/\\/g, "\\textbackslash{}")
+    .replace(/([&%$#_{}])/g, "\\$1")
+    .replace(/~/g, "\\textasciitilde{}")
+    .replace(/\^/g, "\\textasciicircum{}")
+    .replace(/—/g, "---")
+    .replace(/–/g, "--");
+}
+
+export function generateJakesLatex({ jobTitle = "Machine Learning Engineer", company = "Company", tailoredResume = null }) {
+  const projects = loadProjects();
+  const data = tailoredResume || {};
+  const headline = data.headline || jobTitle;
+  const summary = stripMarkup(data.summary || "Final-year Computer Science student and Machine Learning Engineer with production experience in computer vision (92%+ mAP YOLOv8/v9), edge optimization (sub-100ms latency via TensorRT/TFLite/INT8), and published IEEE research.");
+  const expBullets = (data.experienceBullets && data.experienceBullets.length > 0)
+    ? data.experienceBullets
+    : [
+        "Trained and evaluated YOLOv8 and YOLOv9 object detection models for item recognition, achieving 92\\%+ mAP on real-world mobile camera inputs.",
+        "Optimized models for edge deployment via INT8/FP16 quantization, structured pruning, and GPU delegates, reaching sub-100ms latency on Android and iOS.",
+        "Developed on-device computer vision features using TensorFlow Lite, MobileNetV3-Small, and U-Net semantic segmentation.",
+        "Engineered OpenCV/NumPy image preprocessing pipelines and an online-learning feedback loop to sustain accuracy under distribution shift.",
+      ];
+  const selectedProjects = (data.selectedProjects && data.selectedProjects.length > 0)
+    ? data.selectedProjects
+    : projects.slice(0, 2).map((p) => ({
+        name: p.name,
+        period: p.period,
+        demoUrl: p.demoUrl,
+        repoUrl: p.repoUrl,
+        techLine: (p.techStack || []).slice(0, 7).join(", "),
+        bullets: (p.bullets || []).slice(0, 2),
+      }));
+  const skillsCategories = data.skillsCategories && Object.keys(data.skillsCategories).length > 0
+    ? data.skillsCategories
+    : {
+        "Languages": "Python, C++, CUDA, SQL, Bash, JavaScript",
+        "ML & Computer Vision": "PyTorch, TensorFlow, TensorFlow Lite, TensorRT, ONNX, OpenCV, YOLOv8/v9, U-Net, Scikit-Learn",
+        "AI & Frameworks": "Hugging Face Transformers, LangChain, CrewAI, RAG, Gemini API, Stable-Baselines3, FastAPI, Flask",
+        "Cloud & MLOps": "Docker, Kubernetes, AWS (S3, EKS, Redshift), GitHub Actions, CI/CD, PostgreSQL, pgvector, Redis",
+      };
+
+  const projTex = selectedProjects.map((p) => {
+    const links = [];
+    if (p.demoUrl) links.push(`\\href{${p.demoUrl}}{\\underline{Live Demo}}`);
+    if (p.repoUrl) links.push(`\\href{${p.repoUrl}}{\\underline{GitHub}}`);
+    const linkStr = links.length ? ` $|$ ${links.join(" $|$ ")}` : "";
+    const bulletsTex = (p.bullets || []).map((b) => `      \\resumeItem{${escTex(stripMarkup(b))}}`).join("\n");
+    return `    \\resumeProjectHeading
+      {\\textbf{${escTex(p.name)}} $|$ \\emph{${escTex(p.techLine || "")}}${linkStr}}{${escTex(p.period || "")}}
+      \\resumeItemListStart
+${bulletsTex}
+      \\resumeItemListEnd`;
+  }).join("\n");
+
+  const skillsTex = Object.entries(skillsCategories)
+    .map(([cat, val]) => `     \\textbf{${escTex(cat)}}{: ${escTex(val)}} \\\\`)
+    .join("\n");
+
+  return `% Jake's Resume (Single-Column ATS LaTeX Template for Overleaf)
+% Tailored by Job Pilot for: ${escTex(company)} — ${escTex(jobTitle)}
+\\documentclass[letterpaper,11pt]{article}
+
+\\usepackage{latexsym}
+\\usepackage[empty]{fullpage}
+\\usepackage{titlesec}
+\\usepackage{marvosym}
+\\usepackage[usenames,dvipsnames]{color}
+\\usepackage{verbatim}
+\\usepackage{enumitem}
+\\usepackage[hidelinks]{hyperref}
+\\usepackage{fancyhdr}
+\\usepackage[english]{babel}
+\\usepackage{tabularx}
+\\input{glyphtounicode}
+
+\\pagestyle{fancy}
+\\fancyhf{}
+\\fancyfoot{}
+\\renewcommand{\\headrulewidth}{0pt}
+\\renewcommand{\\footrulewidth}{0pt}
+
+\\addtolength{\\oddsidemargin}{-0.5in}
+\\addtolength{\\evensidemargin}{-0.5in}
+\\addtolength{\\textwidth}{1in}
+\\addtolength{\\topmargin}{-.5in}
+\\addtolength{\\textheight}{1.0in}
+
+\\urlstyle{same}
+\\raggedbottom
+\\raggedright
+\\setlength{\\tabcolsep}{0in}
+
+\\titleformat{\\section}{
+  \\vspace{-4pt}\\scshape\\raggedright\\large
+}{}{0em}{}[\\color{black}\\titlerule \\vspace{-5pt}]
+
+\\pdfgentounicode=1
+
+\\newcommand{\\resumeItem}[1]{\\item\\small{{#1 \\vspace{-2pt}}}}
+\\newcommand{\\resumeSubheading}[4]{
+  \\vspace{-2pt}\\item
+    \\begin{tabular*}{0.97\\textwidth}[t]{l@{\\extracolsep{\\fill}}r}
+      \\textbf{#1} & #2 \\\\
+      \\textit{\\small#3} & \\textit{\\small #4} \\\\
+    \\end{tabular*}\\vspace{-7pt}
+}
+\\newcommand{\\resumeProjectHeading}[2]{
+    \\item
+    \\begin{tabular*}{0.97\\textwidth}{l@{\\extracolsep{\\fill}}r}
+      \\small#1 & #2 \\\\
+    \\end{tabular*}\\vspace{-7pt}
+}
+\\newcommand{\\resumeSubHeadingListStart}{\\begin{itemize}[leftmargin=0.15in, label={}]}
+\\newcommand{\\resumeSubHeadingListEnd}{\\end{itemize}}
+\\newcommand{\\resumeItemListStart}{\\begin{itemize}}
+\\newcommand{\\resumeItemListEnd}{\\end{itemize}\\vspace{-5pt}}
+
+\\begin{document}
+
+\\begin{center}
+    \\textbf{\\Huge \\scshape Prakhar Pragyan Chaubey} \\\\ \\vspace{1pt}
+    \\small ${escTex(headline)} \\\\ \\vspace{2pt}
+    \\small +91-8853511579 $|$ \\href{mailto:prakharpragyan1000@gmail.com}{\\underline{prakharpragyan1000@gmail.com}} $|$
+    \\href{https://linkedin.com/in/prakhar-b045b91ab}{\\underline{linkedin.com/in/prakhar-b045b91ab}} $|$
+    \\href{https://github.com/pieby2}{\\underline{github.com/pieby2}}
+\\end{center}
+
+\\section{Summary}
+\\small{${escTex(summary)}}
+
+\\section{Education}
+  \\resumeSubHeadingListStart
+    \\resumeSubheading
+      {ABES Engineering College}{Ghaziabad, India}
+      {Bachelor of Technology in Computer Science and Engineering}{Expected July 2026}
+  \\resumeSubHeadingListEnd
+
+\\section{Experience}
+  \\resumeSubHeadingListStart
+    \\resumeSubheading
+      {Machine Learning Engineer}{Feb 2026 -- Present}
+      {Mayonix Innovation}{Remote}
+      \\resumeItemListStart
+${expBullets.map((b) => `        \\resumeItem{${escTex(stripMarkup(b))}}`).join("\n")}
+      \\resumeItemListEnd
+  \\resumeSubHeadingListEnd
+
+\\section{Projects}
+  \\resumeSubHeadingListStart
+${projTex}
+  \\resumeSubHeadingListEnd
+
+\\section{Publications}
+  \\resumeSubHeadingListStart
+    \\resumeItem{\\textbf{Machine Learning-Ready Computer-Aided Butler Matrix Designer} --- R. K. Arya, P. P. Chaubey, et al., \\textit{IEEE WAMS 2025, Chennai}}
+    \\resumeItem{\\textbf{Log-Gabor and Wavelet-Based Transform for Enhanced CT-MRI Image Fusion} --- P. P. Chaubey, et al., \\textit{INCSTIC-2025 (Accepted)}}
+  \\resumeSubHeadingListEnd
+
+\\section{Technical Skills}
+ \\begin{itemize}[leftmargin=0.15in, label={}]
+    \\small{\\item{
+${skillsTex}
+    }}
+ \\end{itemize}
+
+\\end{document}
+`;
+}
+
+// ═══════════════════════════════════════════
+// REACTIVE RESUME OPEN-SOURCE JSON EXPORT
+// ═══════════════════════════════════════════
+export function generateReactiveResumeJson({ jobTitle = "Machine Learning Engineer", company = "Company", tailoredResume = null }) {
+  const projects = loadProjects();
+  const data = tailoredResume || {};
+  const headline = data.headline || jobTitle;
+  const summary = stripMarkup(data.summary || "Computer Vision & Machine Learning Engineer experienced in edge-optimized YOLOv8/v9 (92%+ mAP, sub-100ms latency), PyTorch, TensorRT, and production FastAPI deployment.");
+  const expBullets = (data.experienceBullets && data.experienceBullets.length > 0)
+    ? data.experienceBullets
+    : [
+        "Trained and evaluated YOLOv8/v9 object detection models achieving 92%+ mAP on mobile camera inputs.",
+        "Optimized models via INT8/FP16 quantization and pruning to sub-100ms edge latency on iOS and Android.",
+      ];
+  const selectedProjects = (data.selectedProjects && data.selectedProjects.length > 0)
+    ? data.selectedProjects
+    : projects.slice(0, 2);
+  const skillsCategories = data.skillsCategories || {
+    "Machine Learning & CV": "PyTorch, TensorFlow, TFLite, TensorRT, ONNX, OpenCV, YOLOv8/v9",
+    "Languages & Backend": "Python, C++, CUDA, SQL, FastAPI, Docker, Kubernetes, AWS",
+  };
+
+  return {
+    basics: {
+      name: "Prakhar Pragyan Chaubey",
+      headline,
+      email: "prakharpragyan1000@gmail.com",
+      phone: "+91-8853511579",
+      location: "Ghaziabad, Uttar Pradesh, India",
+      url: { label: "GitHub", href: "https://github.com/pieby2" },
+      customFields: [
+        { id: "linkedin", name: "LinkedIn", value: "https://linkedin.com/in/prakhar-b045b91ab" },
+      ],
+    },
+    sections: {
+      summary: { name: "Summary", visible: true, content: `<p>${summary}</p>` },
+      experience: {
+        name: "Experience",
+        visible: true,
+        items: [
+          {
+            id: "mayonix-ml",
+            visible: true,
+            company: "Mayonix Innovation",
+            position: "Machine Learning Engineer",
+            location: "Remote",
+            date: "Feb 2026 - Present",
+            summary: `<ul>${expBullets.map((b) => `<li>${stripMarkup(b)}</li>`).join("")}</ul>`,
+          },
+        ],
+      },
+      projects: {
+        name: "Projects",
+        visible: true,
+        items: selectedProjects.map((p, idx) => ({
+          id: p.id || `proj-${idx}`,
+          visible: true,
+          name: p.name,
+          description: p.techLine || (p.techStack || []).slice(0, 6).join(", "),
+          date: p.period || "2025 - 2026",
+          url: { label: p.demoUrl ? "Live Demo" : "GitHub", href: p.demoUrl || p.repoUrl || "" },
+          summary: `<p>${stripMarkup(p.description || "")}</p><ul>${(p.bullets || []).map((b) => `<li>${stripMarkup(b)}</li>`).join("")}</ul>`,
+        })),
+      },
+      education: {
+        name: "Education",
+        visible: true,
+        items: [
+          {
+            id: "abes-btech",
+            visible: true,
+            institution: "ABES Engineering College",
+            studyType: "B.Tech",
+            area: "Computer Science and Engineering",
+            date: "Expected July 2026",
+          },
+        ],
+      },
+      publications: {
+        name: "Publications",
+        visible: true,
+        items: [
+          {
+            id: "ieee-wams",
+            visible: true,
+            name: "Machine Learning-Ready Computer-Aided Butler Matrix Designer",
+            publisher: "IEEE WAMS 2025, Chennai",
+            date: "2025",
+          },
+          {
+            id: "incstic-2025",
+            visible: true,
+            name: "Log-Gabor and Wavelet-Based Transform for Enhanced CT-MRI Image Fusion",
+            publisher: "INCSTIC-2025 (Accepted)",
+            date: "2025",
+          },
+        ],
+      },
+      skills: {
+        name: "Skills",
+        visible: true,
+        items: Object.entries(skillsCategories).map(([cat, list], idx) => ({
+          id: `skill-${idx}`,
+          visible: true,
+          name: cat,
+          description: list,
+          keywords: String(list).split(",").map((s) => s.trim()).filter(Boolean),
+        })),
+      },
+    },
+    metadata: {
+      template: "onyx",
+      notes: `Generated by Job Pilot for ${company} — ${jobTitle}`,
+    },
+  };
+}

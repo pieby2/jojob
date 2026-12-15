@@ -27,6 +27,10 @@ An open-source, mobile-first AI job search assistant that unifies the capabiliti
 - **📊 Canonical Tracker:**
   - Keeps `career-ops/data/applications.md` and SQLite `applications.db` synced.
   - Real-time funnel and pipeline statistics.
+- **📡 Outreach Radar (₹0/month Daily Signal & 20/Day Email Tracker):**
+  - Discovers `<24h` `"we're hiring"` posts on LinkedIn/X via Serper.dev Google Search (`tbs=qdr:d`) + 48h seed/pre-seed funding RSS feeds (Inc42, Entrackr, YourStory, TechCrunch).
+  - Qualifies leads against your proof points via Gemini (`gemini-2.5-flash` structured JSON) with a 1-line `matched_proof_hook` (no AI cold-email bodies) and a 4-step free email waterfall (Regex scrape -> Same-domain pattern reuse -> Prospeo/Apollo/Hunter/Snov monthly-capped APIs -> MX-verified founder guess).
+  - Tracks your **`X / 20 Sent Today`** IST outreach goal with 1-click **`Compose in Gmail`** (blank body for manual human writing), `+ Quick Add Lead`, monthly quota bars, optional Supabase sync ([supabase/schema.sql](file:///c:/Users/prakh/Downloads/ojo/supabase/schema.sql)), and GitHub Actions cron ([daily_radar.yml](file:///c:/Users/prakh/Downloads/ojo/.github/workflows/daily_radar.yml)).
 
 ---
 

@@ -29,8 +29,20 @@ import {
 } from "./lib/deepseek.mjs";
 
 import { autofillJobApplication } from "./lib/form-autofiller.mjs";
-import { loadProjects, saveProjects } from "./lib/tailor-engine.mjs";
-import { searchRecommendedProjects } from "./lib/social-projects.mjs";
+import {
+  loadProjects,
+  saveProjects,
+  auditResumeAgainstJd,
+  generateJakesLatex,
+  generateReactiveResumeJson,
+} from "./lib/tailor-engine.mjs";
+import {
+  loadOutreachState,
+  buildOutreachPayload,
+  quickAddOutreachLead,
+  updateOutreachContact,
+  runOutreachPipeline,
+} from "./lib/outreach-store.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -254,37 +266,24 @@ export function detectExperience(jobOrTitle = "", desc = "", url = "", nativeJob
 
   // 10. Conservative fallback: Do NOT hallucinate
   return { text: "Not specified", min: null, max: null, level: "unspecified", matchBadge: "Check JD" };
+}
 
-  // 6. Seniority heuristics from title (when JD does not specify explicit years)
-  const t = title.toLowerCase();
-  if (/(?:^|[\s_-])(?:lead|principal|staff|director|architect|head\s+of)(?:$|[\s_-])/i.test(t)) {
-    return { text: "6+ yrs (Lead / Senior)", min: 6, max: 12, level: "senior", matchBadge: "Senior Level (6+ yrs)" };
-  }
-  if (/(?:^|[\s_-])(?:senior|sr\.?)(?:[a-z\s_-]|$)/i.test(t) || t.includes("senior")) {
-    return { text: "4+ yrs (Senior)", min: 4, max: 8, level: "senior", matchBadge: "Senior Level (4+ yrs)" };
-  }
-  if (/\b(?:engineer\s*3|engineer\s*iii|sde\s*3|sde\s*iii|level\s*3|l3)\b/i.test(t)) {
-    return { text: "4+ yrs (Level 3 / Senior)", min: 4, max: 8, level: "senior", matchBadge: "Senior Level (4+ yrs)" };
-  }
-  if (/\b(?:engineer\s*2|engineer\s*ii|sde\s*2|sde\s*ii|level\s*2|l2)\b/i.test(t)) {
-    return { text: "2-5 yrs (Mid Level)", min: 2, max: 5, level: "mid", matchBadge: "Mid Level (2-5 yrs)" };
-  }
-  if (/\b(?:intern|internship|trainee|fresher|graduate\s+engineer)\b/i.test(t)) {
-    return { text: "0-1 yrs (Fresher / Intern)", min: 0, max: 1, level: "entry", matchBadge: "Ideal Match (0-2 yrs)" };
-  }
+const DIRECT_ATS_DOMAINS = [
+  "greenhouse.io", "lever.co", "ashbyhq.com", "myworkdayjobs.com", "workday.com",
+  "smartrecruiters.com", "icims.com", "bamboohr.com", "workable.com", "jobvite.com",
+  "rippling.com", "dover.com", "gem.com", "pinpointhq.com", "teamtailor.com",
+  "recruitee.com", "eightfold.ai", "ycombinator.com/companies",
+];
 
-  // 7. Explicit Fresher in description (ensuring not 'mentor entry-level')
-  if (/\b(fresher|freshers|campus\s+hire|entry[- ]level)\b/i.test(text) && !/mentor\s+(?:junior|entry|intern)/i.test(text)) {
-    return { text: "0-1 yrs (Fresher / Entry)", min: 0, max: 1, level: "entry", matchBadge: "Ideal Match (0-2 yrs)" };
-  }
+function inferDirectAts(job) {
+  if (job.is_direct_ats === true) return true;
+  const u = (job.job_url_direct || job.job_url || job.link || "").toLowerCase();
+  return DIRECT_ATS_DOMAINS.some((d) => u.includes(d));
+}
 
-  // 8. Title hints for Junior
-  if (/\b(junior|jr\.?|associate)\b/i.test(t)) {
-    return { text: "0-2 yrs (Junior)", min: 0, max: 2, level: "entry", matchBadge: "Ideal Match (0-2 yrs)" };
-  }
-
-  // 9. Conservative fallback: Do NOT hallucinate '1-3 yrs (Standard)'
-  return { text: "Not specified", min: null, max: null, level: "unspecified", matchBadge: "Check JD" };
+function isActiveFeedJob(j) {
+  const st = (j._status || "new").toLowerCase();
+  return st === "new" || st === "saved" || st === "evaluated";
 }
 
 // --- Jobs Persistence (In-Memory Cached) ---
@@ -302,11 +301,23 @@ function loadJobs() {
       const jobs = JSON.parse(readFileSync(JOBS_FILE, "utf-8"));
       let updated = false;
       for (const j of jobs) {
-        // Normalize company name
+        // Normalize company name & missing status/id
         const cName = j.company_name || j.company || "Company";
         if (j.company !== cName || j.company_name !== cName) {
           j.company = cName;
           j.company_name = cName;
+          updated = true;
+        }
+        if (!j._id) {
+          j._id = j.id || (Date.now().toString(36) + Math.random().toString(36).slice(2, 7));
+          updated = true;
+        }
+        if (!j._status) {
+          j._status = "new";
+          updated = true;
+        }
+        if (j.is_direct_ats === undefined) {
+          j.is_direct_ats = inferDirectAts(j);
           updated = true;
         }
 
@@ -423,9 +434,9 @@ app.get("/api/init", async (_req, res) => {
   const localJobs = loadJobs();
 
   const totalScanned = localJobs.length;
-  const appliedCount = localJobs.filter((j) => j._status === "applied").length;
+  const appliedCount = localJobs.filter((j) => ["applied", "responded", "assessment", "interview", "offer", "hired"].includes((j._status || "").toLowerCase())).length;
   const skippedCount = localJobs.filter((j) => j._status === "skipped").length;
-  const savedCount = localJobs.filter((j) => j._status === "saved" || j._status === "new").length;
+  const savedCount = localJobs.filter((j) => isActiveFeedJob(j)).length;
 
   res.setHeader("Cache-Control", "private, no-cache");
   res.json({
@@ -467,9 +478,9 @@ app.get("/api/stats", async (_req, res) => {
   const localJobs = loadJobs();
 
   const totalScanned = localJobs.length;
-  const appliedCount = localJobs.filter((j) => j._status === "applied").length;
+  const appliedCount = localJobs.filter((j) => ["applied", "responded", "assessment", "interview", "offer", "hired"].includes((j._status || "").toLowerCase())).length;
   const skippedCount = localJobs.filter((j) => j._status === "skipped").length;
-  const savedCount = localJobs.filter((j) => j._status === "saved" || j._status === "new").length;
+  const savedCount = localJobs.filter((j) => isActiveFeedJob(j)).length;
 
   res.json({
     local: { totalScanned, appliedCount, skippedCount, savedCount },
@@ -478,12 +489,12 @@ app.get("/api/stats", async (_req, res) => {
   });
 });
 
-// 3. GET /api/scan — runs JobSpy scraper with ai-job-search posting_guard & safety timeout
+// 3. GET /api/scan — runs multi-platform scraper with ai-job-search posting_guard & safety timeout
 app.get("/api/scan", (req, res) => {
   const search = req.query.search || "all";
   const location = req.query.location || "India";
   const results = req.query.results || "15";
-  const sites = req.query.sites || "indeed,linkedin,naukri,wellfound,yc";
+  const sites = req.query.sites || "indeed,linkedin,naukri,wellfound,yc,simplify,unstop,remote_boards,internshala,wttj";
 
   const pyBin = getPythonBin();
   console.log(`[scan] Invoking scraper with ${pyBin}: search="${search}", location="${location}", sites="${sites}"`);
@@ -508,26 +519,26 @@ app.get("/api/scan", (req, res) => {
     return res.json({
       total: existing.length,
       new: 0,
-      jobs: existing.filter((j) => j._status === "new" || j._status === "saved"),
+      jobs: existing.filter(isActiveFeedJob),
       warning: `Scraper process failed to start: ${err.message}. Showing saved jobs.`
     });
   }
 
-  // Safety timer: prevent request hanging beyond 38s (Render closes at 100s, client waits 48s)
+  // Safety timer: prevent request hanging beyond 48s (Render closes at 100s, client waits 58s)
   const killTimer = setTimeout(() => {
     if (!responded) {
       responded = true;
       try { py.kill("SIGTERM"); } catch {}
-      console.warn("[scan] Scraper process reached 38s safety window. Returning verified jobs.");
+      console.warn("[scan] Scraper process reached 48s safety window. Returning verified jobs.");
       const existing = loadJobs();
       res.json({
         total: existing.length,
         new: 0,
-        jobs: existing.filter((j) => j._status === "new" || j._status === "saved"),
+        jobs: existing.filter(isActiveFeedJob),
         warning: "Scan completed within safe window; showing latest verified and secured jobs."
       });
     }
-  }, 38000);
+  }, 48000);
 
   let stdout = "";
   let stderr = "";
@@ -544,7 +555,7 @@ app.get("/api/scan", (req, res) => {
     res.json({
       total: existing.length,
       new: 0,
-      jobs: existing.filter((j) => j._status === "new" || j._status === "saved"),
+      jobs: existing.filter(isActiveFeedJob),
       warning: `Scraper notice: ${err.message}. Showing saved jobs.`
     });
   });
@@ -556,12 +567,11 @@ app.get("/api/scan", (req, res) => {
 
     if (code !== 0) {
       console.warn(`[scan] Scraper exited with code ${code}. Stderr: ${stderr.substring(0, 300)}`);
-      // Return existing jobs instead of crashing with 500
       const existing = loadJobs();
       return res.json({
         total: existing.length,
         new: 0,
-        jobs: existing.filter((j) => j._status === "new" || j._status === "saved"),
+        jobs: existing.filter(isActiveFeedJob),
         warning: "Live scan completed with notice. Showing all available jobs."
       });
     }
@@ -579,11 +589,11 @@ app.get("/api/scan", (req, res) => {
           job._id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
           job._status = "new";
           job._scannedAt = new Date().toISOString();
-          
-          // Normalize company and experience
+
           const cName = job.company_name || job.company || "Company";
           job.company = cName;
           job.company_name = cName;
+          job.is_direct_ats = inferDirectAts(job);
           if (!job.target_role) {
             job.target_role = detectJobRole(job.title, job.description);
           }
@@ -602,7 +612,7 @@ app.get("/api/scan", (req, res) => {
       res.json({
         total: existing.length,
         new: newCount,
-        jobs: existing.filter((j) => j._status === "new" || j._status === "saved"),
+        jobs: existing.filter(isActiveFeedJob),
       });
     } catch (e) {
       console.warn("[scan] Failed to parse JSON stdout:", e.message);
@@ -610,14 +620,14 @@ app.get("/api/scan", (req, res) => {
       res.json({
         total: existing.length,
         new: 0,
-        jobs: existing.filter((j) => j._status === "new" || j._status === "saved"),
+        jobs: existing.filter(isActiveFeedJob),
         warning: "Parsed available listings. All jobs displayed."
       });
     }
   });
 });
 
-// 4. ALL /api/scan-ats — scans direct company ATS boards via career-ops/scan.mjs (supports both GET and POST)
+// 4. ALL /api/scan-ats — scans direct company ATS boards via career-ops/scan.mjs and imports into Job Pilot
 app.all("/api/scan-ats", async (_req, res) => {
   try {
     const result = await scanCareerOpsATS();
@@ -629,9 +639,38 @@ app.all("/api/scan-ats", async (_req, res) => {
       const matchPortals = result.log.match(/(\d+)\s+portals?/i);
       if (matchPortals) scannedPortals = parseInt(matchPortals[1], 10);
     }
+
+    const atsJobs = Array.isArray(result.jobs) ? result.jobs : [];
+    const existing = loadJobs();
+    const existingUrls = new Set(existing.map((j) => (j.job_url || j.link || "").trim()).filter(Boolean));
+    let newAdded = 0;
+
+    for (const job of atsJobs) {
+      const u = (job.job_url || "").trim();
+      if (!u || existingUrls.has(u)) continue;
+      existingUrls.add(u);
+      job._id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      job._status = "new";
+      job._scannedAt = new Date().toISOString();
+      job.is_direct_ats = true;
+      job.target_role = detectJobRole(job.title, job.description);
+      const exp = detectExperience(job);
+      job.experience_required = exp.text;
+      job.experience_min = exp.min;
+      job.experience_max = exp.max;
+      job.experience_level = exp.level;
+      job.experience_match = exp.matchBadge;
+      existing.unshift(job);
+      newAdded++;
+    }
+    if (newAdded > 0) {
+      saveJobs(existing);
+    }
+
     res.json({
       success: true,
-      totalFound: totalFound || 6,
+      totalFound: totalFound || atsJobs.length,
+      newAdded,
       scannedPortals: scannedPortals || 12,
       log: result.log || "",
     });
@@ -640,6 +679,7 @@ app.all("/api/scan-ats", async (_req, res) => {
     res.json({
       success: false,
       totalFound: 0,
+      newAdded: 0,
       scannedPortals: 0,
       error: err.message,
     });
@@ -663,10 +703,9 @@ app.get("/api/tracked", async (req, res) => {
   res.json(tracked);
 });
 
-// 7. POST /api/evaluate — evaluates job with career-ops/openai-eval + ai-job-search/salary_lookup
-app.post("/api/evaluate", async (req, res) => {
+// 7. POST /api/evaluate & /api/jobs/:id/evaluate — evaluates job with career-ops/openai-eval + ai-job-search/salary_lookup
+async function handleEvaluateJob(jobId, res) {
   try {
-    const { jobId } = req.body;
     const jobs = loadJobs();
     const job = jobs.find((j) => j._id === jobId);
     if (!job) return res.status(404).json({ error: "Job not found" });
@@ -676,55 +715,66 @@ app.post("/api/evaluate", async (req, res) => {
     const desc = job.description || title;
     const postingUrl = job.job_url || job.link || "";
 
-    // 1. ai-job-search posting guard (security verification)
     const security = await checkPostingSecurity(desc);
-
-    // 2. career-ops official evaluation (DeepSeek + profile.yml + oferta rubric)
     const evaluation = await evaluateWithCareerOps({
       jobTitle: title,
       company,
       description: security.clean || desc,
       postingUrl,
     });
-
-    // 3. ai-job-search salary benchmark lookup
     const salaryBenchmark = await lookupCompanySalary(company);
 
-    // Cache on job record
     job._evaluation = evaluation;
     job._salaryBenchmark = salaryBenchmark;
     job._security = security;
     saveJobs(jobs);
 
-    res.json({
-      evaluation,
-      salaryBenchmark,
-      security,
-    });
+    res.json({ evaluation, salaryBenchmark, security });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
-});
+}
 
-// 8. POST /api/jobs/:id/status — updates status locally AND in career-ops
+app.post("/api/evaluate", (req, res) => handleEvaluateJob(req.body?.jobId, res));
+app.post("/api/jobs/:id/evaluate", (req, res) => handleEvaluateJob(req.params.id, res));
+
+// 8. POST /api/jobs/:id/status — updates Kanban status locally AND syncs to career-ops
 app.post("/api/jobs/:id/status", async (req, res) => {
-  const { status } = req.body;
+  const { status, appliedVia } = req.body;
   const jobs = loadJobs();
   const job = jobs.find((j) => j._id === req.params.id);
   if (!job) return res.status(404).json({ error: "Job not found" });
 
-  job._status = status || "skipped";
+  const normalizedStatus = (status || "skipped").toLowerCase();
+  job._status = normalizedStatus;
+  if (normalizedStatus === "applied" && !job._appliedAt) {
+    job._appliedAt = new Date().toISOString();
+  }
+  if (appliedVia) {
+    job._appliedVia = appliedVia;
+  }
   saveJobs(jobs);
   invalidateStatsCache();
 
-  // Sync to career-ops if evaluated or applied
+  const stateMap = {
+    evaluated: "Evaluated",
+    applied: "Applied",
+    responded: "Responded",
+    assessment: "Assessment",
+    interview: "Interview",
+    offer: "Offer",
+    rejected: "Rejected",
+    discarded: "Discarded",
+    skipped: "SKIP",
+    hired: "Hired",
+  };
+
   const company = job.company_name || job.company;
   const role = job.title;
   let careerOpsResult = null;
 
-  if (company) {
-    const mappedState = status === "applied" ? "Applied" : status === "skipped" ? "SKIP" : status;
-    careerOpsResult = await updateCareerOpsStatus(company, mappedState, role);
+  if (company && stateMap[normalizedStatus]) {
+    careerOpsResult = await updateCareerOpsStatus(company, stateMap[normalizedStatus], role);
   }
 
   res.json({ ok: true, job, careerOps: careerOpsResult });
@@ -934,6 +984,105 @@ app.get("/api/jobs/:id/resume.html", (req, res) => {
   }
 
   res.status(404).send("Tailored HTML resume not found.");
+});
+
+// 14a. GET /api/jobs/:id/resume.tex — Exports Jake's Resume single-column Overleaf LaTeX
+app.get("/api/jobs/:id/resume.tex", (req, res) => {
+  const { id } = req.params;
+  const jobs = loadJobs();
+  const job = jobs.find((j) => j._id === id);
+  if (!job) return res.status(404).send("Job not found.");
+
+  const compSlug = (job.company_name || job.company || "Company").replace(/[^a-zA-Z0-9]/g, "_");
+  const tex = generateJakesLatex({
+    jobTitle: job.title || "Machine Learning Engineer",
+    company: job.company_name || job.company || "Company",
+    tailoredResume: job._tailoredResume || null,
+  });
+  res.setHeader("Content-Type", "application/x-tex; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="Prakhar_Chaubey_Jakes_${compSlug}.tex"`);
+  res.send(tex);
+});
+
+// 14a2. GET /api/jobs/:id/reactive-resume.json — Exports open-source Reactive Resume JSON
+app.get("/api/jobs/:id/reactive-resume.json", (req, res) => {
+  const { id } = req.params;
+  const jobs = loadJobs();
+  const job = jobs.find((j) => j._id === id);
+  if (!job) return res.status(404).json({ error: "Job not found." });
+
+  const compSlug = (job.company_name || job.company || "Company").replace(/[^a-zA-Z0-9]/g, "_");
+  const payload = generateReactiveResumeJson({
+    jobTitle: job.title || "Machine Learning Engineer",
+    company: job.company_name || job.company || "Company",
+    tailoredResume: job._tailoredResume || null,
+  });
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="Prakhar_Chaubey_ReactiveResume_${compSlug}.json"`);
+  res.send(JSON.stringify(payload, null, 2));
+});
+
+// 14a3. POST /api/jobs/:id/ats-audit — Instant offline Jobscan/Resume Worded-style keyword gap check
+app.post("/api/jobs/:id/ats-audit", (req, res) => {
+  const { id } = req.params;
+  const jobs = loadJobs();
+  const job = jobs.find((j) => j._id === id);
+  if (!job) return res.status(404).json({ error: "Job not found." });
+
+  const audit = auditResumeAgainstJd({
+    jobTitle: job.title || "",
+    description: job.description || "",
+    tailoredResume: job._tailoredResume || null,
+  });
+  res.json({ ok: true, audit });
+});
+
+// 14a4. GET /api/interview-resources — Community-vetted 2026 prep & salary benchmark links
+app.get("/api/interview-resources", (req, res) => {
+  const company = String(req.query.company || "").trim();
+  const role = String(req.query.role || "Machine Learning Engineer").trim();
+  const compSlug = company.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+  res.json({
+    mockInterviews: {
+      name: "Aced Practice (formerly Pramp)",
+      note: "Free 1-on-1 live peer mock interviews (replaces retired Google Interview Warmup in 2026).",
+      url: "https://www.tryexponent.com/practice",
+    },
+    roadmaps: [
+      {
+        name: "NeetCode 150 / Blind 75",
+        desc: "Curated DSA patterns with video explanations",
+        url: "https://neetcode.io/practice",
+      },
+      {
+        name: "Striver's A2Z DSA Sheet (takeUforward)",
+        desc: "495 structured DSA, system design & core CS topics (India campus & SWE staple)",
+        url: "https://takeuforward.org/strivers-a2z-dsa-course/strivers-a2z-dsa-course-sheet-2/",
+      },
+    ],
+    salaryBenchmarks: [
+      {
+        name: "Levels.fyi",
+        desc: "Verified global tech total compensation bands by level",
+        url: company
+          ? `https://www.levels.fyi/companies/${encodeURIComponent(compSlug)}/salaries`
+          : "https://www.levels.fyi/t/software-engineer",
+      },
+      {
+        name: "AmbitionBox",
+        desc: "India company CTC benchmarks & interview experiences",
+        url: company
+          ? `https://www.ambitionbox.com/salaries/${encodeURIComponent(compSlug)}-salaries`
+          : "https://www.ambitionbox.com/salaries",
+      },
+      {
+        name: "Glassdoor Interviews",
+        desc: "Company-specific interview reports & HR rounds",
+        url: `https://www.glassdoor.co.in/Interview/${encodeURIComponent(company || role)}-Interview-Questions-E0.htm`,
+      },
+    ],
+  });
 });
 
 // 14b. GET /api/jobs/:id/form-pack — 1-tap mobile auto-fill pack with candidate answers
@@ -1241,17 +1390,55 @@ app.delete("/api/projects/:id", (req, res) => {
   }
 });
 
-// 22. GET /api/recommended-projects — Search real social/dev project showcases for a role
-app.get("/api/recommended-projects", async (req, res) => {
+// ═══════════════════════════════════════════
+// OUTREACH RADAR API (<24h Hiring Posts + Seed Funding + 20/Day Tracker)
+// ═══════════════════════════════════════════
+
+// 22. GET /api/outreach — Leads, contacts, 20/day IST progress, quotas, and config
+app.get("/api/outreach", (_req, res) => {
   try {
-    const query = (req.query.query || req.query.role || "Computer Vision Engineer").toString().trim();
-    const platform = (req.query.platform || "all").toString().trim();
-    console.log(`[recommended-projects] Searching social showcases: query="${query}", platform="${platform}"`);
-    const result = await searchRecommendedProjects(query, platform);
-    res.json(result);
+    const state = loadOutreachState(getPythonBin());
+    res.json(buildOutreachPayload(state));
   } catch (err) {
-    console.error("Recommended projects search error:", err);
-    res.status(500).json({ error: err.message, projects: [] });
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 23. POST /api/outreach/scan — Run Python RSS + Serper + Gemini + 4-step email waterfall
+app.post("/api/outreach/scan", async (req, res) => {
+  try {
+    const source = ["all", "rss", "hiring"].includes(req.body?.source) ? req.body.source : "all";
+    const dryRun = Boolean(req.body?.dryRun);
+    const data = await runOutreachPipeline({
+      source,
+      dryRun,
+      pythonBin: getPythonBin(),
+    });
+    res.json({ ok: true, ...data });
+  } catch (err) {
+    console.error("[outreach/scan] Error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 24. POST /api/outreach/quick-add — Manually add a startup/founder/email lead
+app.post("/api/outreach/quick-add", (req, res) => {
+  try {
+    const payload = quickAddOutreachLead(req.body || {}, getPythonBin());
+    res.json({ ok: true, ...payload });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// 25. PATCH /api/outreach/contacts/:id — Update contact status (new/emailed/replied/skipped) or notes
+app.patch("/api/outreach/contacts/:id", (req, res) => {
+  try {
+    const updated = updateOutreachContact(req.params.id, req.body || {}, getPythonBin());
+    if (!updated) return res.status(404).json({ error: "Contact not found" });
+    res.json({ ok: true, ...updated });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
   }
 });
 

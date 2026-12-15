@@ -28,9 +28,17 @@ except ImportError:
 
 from concurrent.futures import ThreadPoolExecutor, wait
 
-# Integrate startup scrapers
+# Integrate startup & multi-platform scrapers
 sys.path.insert(0, os.path.dirname(__file__))
 from startup_scrapers import scrape_wellfound, scrape_yc
+from platform_scrapers import (
+    scrape_simplify_github,
+    scrape_unstop,
+    scrape_remote_boards,
+    scrape_wttj,
+    scrape_internshala,
+    is_direct_ats_url,
+)
 
 try:
     from jobspy import scrape_jobs
@@ -212,7 +220,7 @@ def main():
     parser.add_argument("--search", default="all", help="Search query or 'all' for all target roles")
     parser.add_argument("--location", default="India", help="Location filter")
     parser.add_argument("--results", type=int, default=15, help="Max results per site")
-    parser.add_argument("--sites", default="indeed,linkedin,naukri,wellfound,yc", help="Comma-separated sites")
+    parser.add_argument("--sites", default="indeed,linkedin,naukri,wellfound,yc,simplify,unstop,remote_boards,internshala,wttj", help="Comma-separated sites")
     parser.add_argument("--hours-old", type=int, default=72, help="Max age of listings in hours")
     args = parser.parse_args()
 
@@ -225,13 +233,14 @@ def main():
             "Computer Vision Engineer",
             "Forward Deployed Engineer",
             "AI Machine Learning Intern",
+            "Software Engineer Intern",
             "AI ML Contract Engineer",
         ]
 
     all_records = []
     seen_urls = set()
 
-    # Define isolated workers so each site family runs in parallel
+    # Define isolated workers so each portal family runs in parallel without starving others
     def run_wellfound():
         if "wellfound" not in site_list:
             return []
@@ -255,12 +264,57 @@ def main():
             print(f"[YC] worker error: {e}", file=sys.stderr)
             return []
 
+    def run_simplify():
+        if not any(s in site_list for s in ("simplify", "simplify_github", "github")):
+            return []
+        try:
+            return scrape_simplify_github(args.search, args.location, max(args.results, 20))
+        except Exception as e:
+            print(f"[SimplifyGitHub] worker error: {e}", file=sys.stderr)
+            return []
+
+    def run_unstop():
+        if "unstop" not in site_list:
+            return []
+        try:
+            return scrape_unstop(args.search, args.location, max(args.results, 15))
+        except Exception as e:
+            print(f"[Unstop] worker error: {e}", file=sys.stderr)
+            return []
+
+    def run_remote_boards():
+        if not any(s in site_list for s in ("remote_boards", "remotive", "arbeitnow", "himalayas")):
+            return []
+        try:
+            return scrape_remote_boards(args.search, args.location, max(args.results, 15))
+        except Exception as e:
+            print(f"[RemoteBoards] worker error: {e}", file=sys.stderr)
+            return []
+
+    def run_wttj():
+        if not any(s in site_list for s in ("wttj", "otta", "welcometothejungle")):
+            return []
+        try:
+            return scrape_wttj(args.search, args.location, args.results)
+        except Exception as e:
+            print(f"[WTTJ] worker error: {e}", file=sys.stderr)
+            return []
+
+    def run_internshala():
+        if not any(s in site_list for s in ("internshala", "aicte")):
+            return []
+        try:
+            return scrape_internshala(args.search, args.location, args.results)
+        except Exception as e:
+            print(f"[Internshala] worker error: {e}", file=sys.stderr)
+            return []
+
     def run_jobspy():
         jobspy_supported = {"indeed", "linkedin", "naukri", "glassdoor", "zip_recruiter", "google", "bayt"}
         jobspy_sites = [s for s in site_list if s in jobspy_supported]
         if not jobspy_sites or not scrape_jobs:
             if not scrape_jobs:
-                print("[JobSpy] Not installed or unavailable; continuing with startup portals.", file=sys.stderr)
+                print("[JobSpy] Not installed or unavailable; continuing with startup/direct portals.", file=sys.stderr)
             return []
 
         loc_lower = args.location.lower()
@@ -268,12 +322,10 @@ def main():
         is_india = any(city in loc_lower for city in indian_locations)
         records = []
 
-        # Focused query selection: pick top 2 queries to finish fast within 8 seconds
-        selected_queries = search_queries[:2] if len(search_queries) > 2 else search_queries
-
-        for query in selected_queries:
+        def _query_one(query):
+            q_records = []
             try:
-                per_query_results = max(4, min(10, args.results // len(selected_queries)))
+                per_query_results = max(5, min(10, args.results))
                 q_lower = query.lower()
                 jobspy_kwargs = {
                     "site_name": jobspy_sites,
@@ -283,9 +335,9 @@ def main():
                     "hours_old": args.hours_old,
                     "country_indeed": "India" if is_india else args.location,
                 }
-                if "intern" in q_lower:
-                    jobspy_kwargs["job_type"] = "internship"
-                elif "contract" in q_lower or "freelance" in q_lower:
+                # Only set job_type for contract; do NOT restrict internship queries by job_type
+                # because Naukri/LinkedIn frequently omit the structured internship tag.
+                if "contract" in q_lower or "freelance" in q_lower:
                     jobspy_kwargs["job_type"] = "contract"
                 jobs = scrape_jobs(**jobspy_kwargs)
 
@@ -300,19 +352,37 @@ def main():
                                 record[col] = None
                             else:
                                 record[col] = val
-                        records.append(record)
+                        q_records.append(record)
             except Exception as e:
                 print(f"[JobSpy] worker error for '{query}': {e}", file=sys.stderr)
+            return q_records
+
+        # Run ALL search queries concurrently so internships & FDE are never skipped
+        with ThreadPoolExecutor(max_workers=min(4, max(1, len(search_queries)))) as q_ex:
+            q_futures = [q_ex.submit(_query_one, q) for q in search_queries]
+            done_q, _ = wait(q_futures, timeout=24)
+            for f in done_q:
+                try:
+                    records.extend(f.result())
+                except Exception:
+                    pass
         return records
 
-    # Run all 3 portal categories concurrently with a strict 22-second ceiling!
-    with ThreadPoolExecutor(max_workers=3) as executor:
-        f_wf = executor.submit(run_wellfound)
-        f_yc = executor.submit(run_yc)
-        f_js = executor.submit(run_jobspy)
-        done, not_done = wait([f_wf, f_yc, f_js], timeout=22)
+    # Run all portal categories concurrently with a 28-second ceiling
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        futures = [
+            executor.submit(run_simplify),
+            executor.submit(run_unstop),
+            executor.submit(run_remote_boards),
+            executor.submit(run_internshala),
+            executor.submit(run_wttj),
+            executor.submit(run_wellfound),
+            executor.submit(run_yc),
+            executor.submit(run_jobspy),
+        ]
+        done, not_done = wait(futures, timeout=28)
 
-    for future in [f_wf, f_yc, f_js]:
+    for future in futures:
         try:
             if future in done:
                 res = future.result()
@@ -326,7 +396,7 @@ def main():
         except Exception as e:
             print(f"[Scraper Aggregator] Error collecting worker results: {e}", file=sys.stderr)
 
-    # 4. Annotate role category, experience, and run security sanitization via ai-job-search posting_guard
+    # 4. Annotate role category, experience, direct ATS flag, and run security sanitization
     for record in all_records:
         # Normalize company name
         c_name = record.get("company_name") or record.get("company") or "Company"
@@ -339,6 +409,10 @@ def main():
         record["description"] = clean_desc
         record["_security"] = sec_report
         record["target_role"] = detect_job_role(title, clean_desc)
+
+        direct_url = record.get("job_url_direct") or record.get("job_url") or record.get("link") or ""
+        if "is_direct_ats" not in record:
+            record["is_direct_ats"] = is_direct_ats_url(direct_url)
 
         raw_jt = str(record.get("job_type") or "").lower()
         combined_jt = f"{raw_jt} {title}".lower()

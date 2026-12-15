@@ -1,0 +1,323 @@
+{
+  "companies": [
+    {
+      "id": "11111111-1111-4111-8111-111111111101",
+      "name": "VayuEdge Robotics",
+      "domain": "vayuedge.ai",
+      "one_line_summary": "Edge vision & autonomous warehouse drone inspection in Bengaluru.",
+      "known_email_pattern": "first@domain"
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111102",
+      "name": "BhashaVoice AI",
+      "domain": "bhashavoice.in",
+      "one_line_summary": "Low-latency offline Hinglish & Indic voice agents for Bharat commerce.",
+      "known_email_pattern": "first@domain"
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111103",
+      "name": "Nidaan Imaging",
+      "domain": "nidaanimaging.com",
+      "one_line_summary": "On-device CT-MRI medical scan fusion & point-of-care diagnostics.",
+      "known_email_pattern": "first.last@domain"
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111104",
+      "name": "Kinetix Quant Labs",
+      "domain": "kinetixquant.io",
+      "one_line_summary": "Sub-second systematic equities execution using state-space ML models.",
+      "known_email_pattern": "first@domain"
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111105",
+      "name": "DrishtiCam Systems",
+      "domain": "drishticam.ai",
+      "one_line_summary": "Mobile camera pose & retail shelf analytics running on Android NNAPI.",
+      "known_email_pattern": "first@domain"
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111106",
+      "name": "Pragna Tutor AI",
+      "domain": "pragnatutor.in",
+      "one_line_summary": "Adaptive STEM & sign-language computer vision tutor for Tier-2 schools.",
+      "known_email_pattern": "first@domain"
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111107",
+      "name": "Vortex Inference",
+      "domain": "vortexinference.dev",
+      "one_line_summary": "FastAPI + quantized model serving control plane for edge & cloud GPUs.",
+      "known_email_pattern": "first@domain"
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111108",
+      "name": "Kavach Vision",
+      "domain": "kavachvision.com",
+      "one_line_summary": "YC-backed industrial safety & PPE vision alerts on ruggedized devices.",
+      "known_email_pattern": "first@domain"
+    }
+  ],
+  "signals": [
+    {
+      "id": "22222222-2222-4222-8222-222222222201",
+      "company_id": "11111111-1111-4111-8111-111111111101",
+      "signal_type": "hiring_post",
+      "source_platform": "linkedin",
+      "source_url": "https://www.linkedin.com/posts/demo-vayuedge-edge-cv",
+      "title": "Hiring Founding Edge CV Engineer (Bengaluru)",
+      "raw_snippet": "We are hiring a Founding Computer Vision / Edge AI Engineer in Bengaluru to shrink our detection models below 10 MB with TFLite/ONNX. Email rohan@vayuedge.ai or DM.",
+      "role_mentioned": "Founding Edge AI / CV Engineer",
+      "relevance_score": 10,
+      "matched_proof_hook": "Cut SSD MobileNet V2 97.4% & MoveNet 59.4% via uint8 TFLite quantization",
+      "published_at": "2026-12-15T19:22:22.362748+00:00"
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222202",
+      "company_id": "11111111-1111-4111-8111-111111111102",
+      "signal_type": "seed_funding",
+      "source_platform": "inc42",
+      "source_url": "https://inc42.com/buzz/demo-bhashavoice-seed-round",
+      "title": "BhashaVoice AI raises $1.8M seed round for offline Hinglish voice AI",
+      "raw_snippet": "Bengaluru startup BhashaVoice AI raised $1.8M in seed funding to scale offline Hinglish speech recognition on budget smartphones.",
+      "role_mentioned": "Applied ML Engineer (Voice/Indic)",
+      "relevance_score": 9,
+      "matched_proof_hook": "Built offline Hinglish/en-IN voice parser (phonetic/Levenshtein + streaming)",
+      "published_at": "2026-12-15T16:22:22.362748+00:00"
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222203",
+      "company_id": "11111111-1111-4111-8111-111111111103",
+      "signal_type": "seed_funding",
+      "source_platform": "entrackr",
+      "source_url": "https://entrackr.com/demo-nidaan-imaging-pre-seed",
+      "title": "Nidaan Imaging secures $900K pre-seed for portable CT-MRI AI",
+      "raw_snippet": "Healthtech startup Nidaan Imaging closed $900K pre-seed to bring real-time medical image fusion and edge diagnostics to clinics.",
+      "role_mentioned": "Computer Vision Research Engineer",
+      "relevance_score": 9,
+      "matched_proof_hook": "Published INCSTIC 2025 CT-MRI medical image fusion + <50ms edge vision",
+      "published_at": "2026-12-15T11:22:22.362748+00:00"
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222204",
+      "company_id": "11111111-1111-4111-8111-111111111104",
+      "signal_type": "hiring_post",
+      "source_platform": "x",
+      "source_url": "https://x.com/demo_kinetix/status/100004",
+      "title": "We are hiring an ML Engineer for PyTorch time-series models (Remote)",
+      "raw_snippet": "We are hiring an early-career ML Engineer comfortable with PyTorch, Transformers/Mamba, and walk-forward backtesting. Reach out directly.",
+      "role_mentioned": "ML Engineer (Time-Series)",
+      "relevance_score": 9,
+      "matched_proof_hook": "Built AlphaSense AI (TFT + Bi-Mamba + GAT; 67.1% accuracy, 142 trades)",
+      "published_at": "2026-12-15T17:22:22.362748+00:00"
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222205",
+      "company_id": "11111111-1111-4111-8111-111111111105",
+      "signal_type": "hiring_post",
+      "source_platform": "linkedin",
+      "source_url": "https://www.linkedin.com/posts/demo-drishticam-mobile-cv",
+      "title": "Looking for On-Device ML Engineer (Kotlin / Swift / MediaPipe)",
+      "raw_snippet": "Building real-time mobile CV on CameraX & AVFoundation at 20+ FPS. 0-2 YOE builders welcome!",
+      "role_mentioned": "On-Device ML Engineer",
+      "relevance_score": 10,
+      "matched_proof_hook": "Shipped MediaPipe 3D tracking in Kotlin/CameraX & Swift holding <50ms",
+      "published_at": "2026-12-15T14:22:22.362748+00:00"
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222206",
+      "company_id": "11111111-1111-4111-8111-111111111106",
+      "signal_type": "seed_funding",
+      "source_platform": "yourstory",
+      "source_url": "https://yourstory.com/demo-pragna-tutor-seed",
+      "title": "Pragna Tutor AI raises $1.2M seed for multimodal Indic learning",
+      "raw_snippet": "Edtech AI startup Pragna Tutor raised $1.2M to deploy interactive finger-counting and Indic voice tutoring offline.",
+      "role_mentioned": "Founding AI Engineer",
+      "relevance_score": 8,
+      "matched_proof_hook": "Shipped 5 offline AI apps across 11 languages + 2D finger-counting classifier",
+      "published_at": "2026-12-15T04:22:22.362748+00:00"
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222207",
+      "company_id": "11111111-1111-4111-8111-111111111107",
+      "signal_type": "hiring_post",
+      "source_platform": "x",
+      "source_url": "https://x.com/demo_vortex/status/100007",
+      "title": "Hiring Founding AI Backend / MLOps Engineer (FastAPI + Docker)",
+      "raw_snippet": "Just raised pre-seed. Hiring an engineer who knows FastAPI, PyTorch, FAISS, Docker, and CI/CD inside out. Remote India/Global.",
+      "role_mentioned": "Founding AI Backend Engineer",
+      "relevance_score": 8,
+      "matched_proof_hook": "Production FastAPI + PyTorch + FAISS + Docker/K8s/CI/CD pipeline experience",
+      "published_at": "2026-12-15T08:22:22.362748+00:00"
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222208",
+      "company_id": "11111111-1111-4111-8111-111111111108",
+      "signal_type": "hiring_post",
+      "source_platform": "linkedin",
+      "source_url": "https://www.linkedin.com/posts/demo-kavach-yc-cv",
+      "title": "YC-backed Kavach Vision hiring Computer Vision Engineer (Delhi NCR / Remote)",
+      "raw_snippet": "Fresh off YC, hiring 0-2 YOE Computer Vision Engineer for edge camera streams & SkSL/NNAPI optimization.",
+      "role_mentioned": "Computer Vision Engineer",
+      "relevance_score": 9,
+      "matched_proof_hook": "Shipped 5 offline CV apps at $0 GPU cost + SkSL shader fusion optimization",
+      "published_at": "2026-12-15T20:22:22.362748+00:00"
+    }
+  ],
+  "contacts": [
+    {
+      "id": "33333333-3333-4333-8333-333333333301",
+      "company_id": "11111111-1111-4111-8111-111111111101",
+      "signal_id": "22222222-2222-4222-8222-222222222201",
+      "name": "Rohan Verma",
+      "role": "Co-founder & CTO",
+      "email": "rohan@vayuedge.ai",
+      "email_source": "scraped",
+      "confidence": "scraped",
+      "status": "new",
+      "notes": "",
+      "emailed_at": null
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333302",
+      "company_id": "11111111-1111-4111-8111-111111111101",
+      "signal_id": "22222222-2222-4222-8222-222222222201",
+      "name": "Ananya Nair",
+      "role": "Co-founder & CEO",
+      "email": "ananya@vayuedge.ai",
+      "email_source": "pattern_reuse",
+      "confidence": "likely",
+      "status": "new",
+      "notes": "",
+      "emailed_at": null
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333303",
+      "company_id": "11111111-1111-4111-8111-111111111102",
+      "signal_id": "22222222-2222-4222-8222-222222222202",
+      "name": "Siddharth Rao",
+      "role": "Founder & CEO",
+      "email": "siddharth@bhashavoice.in",
+      "email_source": "hunter",
+      "confidence": "verified",
+      "status": "new",
+      "notes": "",
+      "emailed_at": null
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333304",
+      "company_id": "11111111-1111-4111-8111-111111111103",
+      "signal_id": "22222222-2222-4222-8222-222222222203",
+      "name": "Dr. Meera Kulkarni",
+      "role": "Co-founder & Chief Scientist",
+      "email": "meera.kulkarni@nidaanimaging.com",
+      "email_source": "prospeo",
+      "confidence": "verified",
+      "status": "new",
+      "notes": "",
+      "emailed_at": null
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333305",
+      "company_id": "11111111-1111-4111-8111-111111111104",
+      "signal_id": "22222222-2222-4222-8222-222222222204",
+      "name": "Kabir Malhotra",
+      "role": "Co-founder & Quant Lead",
+      "email": "kabir@kinetixquant.io",
+      "email_source": "mx_guess",
+      "confidence": "guessed",
+      "status": "new",
+      "notes": "",
+      "emailed_at": null
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333306",
+      "company_id": "11111111-1111-4111-8111-111111111105",
+      "signal_id": "22222222-2222-4222-8222-222222222205",
+      "name": "Arjun Deshmukh",
+      "role": "VP Engineering",
+      "email": "arjun@drishticam.ai",
+      "email_source": "apollo",
+      "confidence": "verified",
+      "status": "emailed",
+      "notes": "Sent TFLite quantization metric note",
+      "emailed_at": "2026-12-15T21:22:22.362748+00:00"
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333307",
+      "company_id": "11111111-1111-4111-8111-111111111106",
+      "signal_id": "22222222-2222-4222-8222-222222222206",
+      "name": "Neha Joshi",
+      "role": "Co-founder & CTO",
+      "email": "neha@pragnatutor.in",
+      "email_source": "mx_guess",
+      "confidence": "guessed",
+      "status": "new",
+      "notes": "",
+      "emailed_at": null
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333308",
+      "company_id": "11111111-1111-4111-8111-111111111107",
+      "signal_id": "22222222-2222-4222-8222-222222222207",
+      "name": "Devansh Kapoor",
+      "role": "Co-founder",
+      "email": "devansh@vortexinference.dev",
+      "email_source": "scraped",
+      "confidence": "scraped",
+      "status": "new",
+      "notes": "",
+      "emailed_at": null
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333309",
+      "company_id": "11111111-1111-4111-8111-111111111108",
+      "signal_id": "22222222-2222-4222-8222-222222222208",
+      "name": "Vikramaditya Sen",
+      "role": "Co-founder & CTO",
+      "email": "vikramaditya@kavachvision.com",
+      "email_source": "mx_guess",
+      "confidence": "guessed",
+      "status": "new",
+      "notes": "",
+      "emailed_at": null
+    }
+  ],
+  "api_usage": {
+    "serper": {
+      "provider": "serper",
+      "month_key": "2026-12",
+      "used_count": 18,
+      "monthly_limit": 2500
+    },
+    "prospeo": {
+      "provider": "prospeo",
+      "month_key": "2026-12",
+      "used_count": 4,
+      "monthly_limit": 100
+    },
+    "apollo": {
+      "provider": "apollo",
+      "month_key": "2026-12",
+      "used_count": 3,
+      "monthly_limit": 75
+    },
+    "hunter": {
+      "provider": "hunter",
+      "month_key": "2026-12",
+      "used_count": 2,
+      "monthly_limit": 50
+    },
+    "snov": {
+      "provider": "snov",
+      "month_key": "2026-12",
+      "used_count": 0,
+      "monthly_limit": 50
+    },
+    "gemini": {
+      "provider": "gemini",
+      "month_key": "2026-12",
+      "used_count": 12,
+      "monthly_limit": 1500
+    }
+  }
+}

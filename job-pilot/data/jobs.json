@@ -77,7 +77,8 @@
         "answer": "I bring proven expertise in real-time computer vision, edge optimization, and production deployment using PyTorch, TensorFlow, OpenCV, and YOLO, with measurable results like 92%+ mAP and sub-100ms latency. My ability to collaborate across Python and C++ teams and my IEEE-published research ensure I can immediately contribute to CaseGuard's mission-critical vision solutions."
       }
     ],
-    "company_name": "CaseGuard"
+    "company_name": "CaseGuard",
+    "is_direct_ats": true
   },
   {
     "id": "in-0be22acffbbbac65",
@@ -174,7 +175,8 @@
     "experience_max": 9,
     "experience_level": "senior",
     "experience_match": "Senior Level (5+ yrs)",
-    "company_name": "Optum"
+    "company_name": "Optum",
+    "is_direct_ats": false
   },
   {
     "id": "in-0e179db3ff6d41c0",
@@ -220,7 +222,8 @@
     "experience_max": 6,
     "experience_level": "mid",
     "experience_match": "Mid Level (3-5 yrs)",
-    "company_name": "Optum"
+    "company_name": "Optum",
+    "is_direct_ats": false
   },
   {
     "id": "in-29650c71a7ddace2",
@@ -266,7 +269,8 @@
     "experience_max": 6,
     "experience_level": "mid",
     "experience_match": "Mid Level (3-5 yrs)",
-    "company_name": "Sunseaz Technologies"
+    "company_name": "Sunseaz Technologies",
+    "is_direct_ats": false
   },
   {
     "id": "in-7abbab94cf8a6b58",
@@ -312,7 +316,8 @@
     "experience_max": 5,
     "experience_level": "mid",
     "experience_match": "Good Match (1-3 yrs)",
-    "company_name": "Sunseaz Technologies"
+    "company_name": "Sunseaz Technologies",
+    "is_direct_ats": false
   },
   {
     "id": "in-e7df6a655787d39c",
@@ -358,7 +363,8 @@
     "experience_max": 8,
     "experience_level": "senior",
     "experience_match": "Senior Level (4+ yrs)",
-    "company_name": "HCLTech"
+    "company_name": "HCLTech",
+    "is_direct_ats": false
   },
   {
     "id": "in-9ce467b19265896a",
@@ -404,7 +410,8 @@
     "experience_max": 1,
     "experience_level": "entry",
     "experience_match": "Ideal Match (0-2 yrs)",
-    "company_name": "Qualysec Technologies Pvt Ltd"
+    "company_name": "Qualysec Technologies Pvt Ltd",
+    "is_direct_ats": false
   },
   {
     "id": "in-ed0f4d42f85d05dd",
@@ -450,7 +457,8 @@
     "experience_max": 1,
     "experience_level": "entry",
     "experience_match": "Ideal Match (0-2 yrs)",
-    "company_name": "Procter & Gamble"
+    "company_name": "Procter & Gamble",
+    "is_direct_ats": false
   },
   {
     "id": "in-9670d37e71be7a9e",
@@ -496,7 +504,8 @@
     "experience_max": 4,
     "experience_level": "mid",
     "experience_match": "Good Match (1-3 yrs)",
-    "company_name": "Infor"
+    "company_name": "Infor",
+    "is_direct_ats": false
   },
   {
     "id": "in-bf46bbd441664498",
@@ -537,12 +546,13 @@
     "_status": "new",
     "_scannedAt": "2026-11-09T20:32:52.722Z",
     "target_role": "MLOps / AI Platform Engineer",
-    "experience_required": "3+ yrs",
-    "experience_min": 3,
-    "experience_max": 6,
-    "experience_level": "mid",
-    "experience_match": "Mid Level (3-5 yrs)",
-    "company_name": "OneMagnify"
+    "experience_required": "Not specified",
+    "experience_min": null,
+    "experience_max": null,
+    "experience_level": "unspecified",
+    "experience_match": "Check JD",
+    "company_name": "OneMagnify",
+    "is_direct_ats": true
   },
   {
     "id": "in-4c8b8b3b6319e365",
@@ -588,7 +598,8 @@
     "experience_max": 12,
     "experience_level": "senior",
     "experience_match": "Senior Level (6+ yrs)",
-    "company_name": "HCLTech"
+    "company_name": "HCLTech",
+    "is_direct_ats": false
   },
   {
     "id": "in-04e036e450512ae0",
@@ -629,12 +640,13 @@
     "_status": "new",
     "_scannedAt": "2026-11-09T20:32:52.722Z",
     "target_role": "Machine Learning Engineer",
-    "experience_required": "3+ yrs",
-    "experience_min": 3,
-    "experience_max": 6,
+    "experience_required": "2-5 yrs (Mid Level)",
+    "experience_min": 2,
+    "experience_max": 5,
     "experience_level": "mid",
-    "experience_match": "Mid Level (3-5 yrs)",
-    "company_name": "Amazon.com"
+    "experience_match": "Mid Level (2-5 yrs)",
+    "company_name": "Amazon.com",
+    "is_direct_ats": false
   },
   {
     "id": "in-b9370320ede73a68",
@@ -680,7 +692,8 @@
     "experience_max": 4,
     "experience_level": "mid",
     "experience_match": "Good Match (1-3 yrs)",
-    "company_name": "McAfee"
+    "company_name": "McAfee",
+    "is_direct_ats": false
   },
   {
     "id": "in-1b635cc8882ecaa6",
@@ -726,7 +739,8 @@
     "experience_max": 5,
     "experience_level": "mid",
     "experience_match": "Good Match (1-3 yrs)",
-    "company_name": "GE Vernova"
+    "company_name": "GE Vernova",
+    "is_direct_ats": false
   },
   {
     "id": "in-34471c4192ea7f26",
@@ -767,12 +781,13 @@
     "_status": "new",
     "_scannedAt": "2026-11-09T20:32:52.722Z",
     "target_role": "MLOps / AI Platform Engineer",
-    "experience_required": "8+ yrs",
-    "experience_min": 8,
-    "experience_max": 11,
+    "experience_required": "6+ yrs (Lead / Senior)",
+    "experience_min": 6,
+    "experience_max": 12,
     "experience_level": "senior",
-    "experience_match": "Senior Level (5+ yrs)",
-    "company_name": "Optum"
+    "experience_match": "Senior Level (6+ yrs)",
+    "company_name": "Optum",
+    "is_direct_ats": false
   },
   {
     "id": "in-6983ffbe27348cad",
@@ -818,7 +833,8 @@
     "experience_max": 9,
     "experience_level": "senior",
     "experience_match": "Senior Level (5+ yrs)",
-    "company_name": "Northern Trust Corp."
+    "company_name": "Northern Trust Corp.",
+    "is_direct_ats": true
   },
   {
     "id": "li-4488868637",
@@ -864,7 +880,8 @@
     "experience_max": 8,
     "experience_level": "senior",
     "experience_match": "Senior Level (4+ yrs)",
-    "company_name": "Recrew AI"
+    "company_name": "Recrew AI",
+    "is_direct_ats": false
   },
   {
     "id": "li-4487903034",
@@ -910,7 +927,8 @@
     "experience_max": 8,
     "experience_level": "senior",
     "experience_match": "Senior Level (4+ yrs)",
-    "company_name": "Adobe"
+    "company_name": "Adobe",
+    "is_direct_ats": false
   },
   {
     "id": "li-4487683856",
@@ -956,7 +974,8 @@
     "experience_max": 8,
     "experience_level": "senior",
     "experience_match": "Senior Level (4+ yrs)",
-    "company_name": "Adobe"
+    "company_name": "Adobe",
+    "is_direct_ats": false
   },
   {
     "id": "li-4487192133",
@@ -1002,7 +1021,8 @@
     "experience_max": null,
     "experience_level": "unspecified",
     "experience_match": "Check JD",
-    "company_name": "9Sprints"
+    "company_name": "9Sprints",
+    "is_direct_ats": false
   },
   {
     "id": "li-4435122408",
@@ -1048,7 +1068,8 @@
     "experience_max": null,
     "experience_level": "unspecified",
     "experience_match": "Check JD",
-    "company_name": "Solventum"
+    "company_name": "Solventum",
+    "is_direct_ats": false
   },
   {
     "id": "li-4488892337",
@@ -1094,7 +1115,8 @@
     "experience_max": null,
     "experience_level": "unspecified",
     "experience_match": "Check JD",
-    "company_name": "Accenture in India"
+    "company_name": "Accenture in India",
+    "is_direct_ats": false
   },
   {
     "id": "li-4471320121",
@@ -1140,7 +1162,8 @@
     "experience_max": null,
     "experience_level": "unspecified",
     "experience_match": "Check JD",
-    "company_name": "Infosys"
+    "company_name": "Infosys",
+    "is_direct_ats": false
   },
   {
     "id": "li-4432390215",
@@ -1186,7 +1209,8 @@
     "experience_max": null,
     "experience_level": "unspecified",
     "experience_match": "Check JD",
-    "company_name": "Litmus7"
+    "company_name": "Litmus7",
+    "is_direct_ats": false
   },
   {
     "id": "li-4484644973",
@@ -1232,7 +1256,8 @@
     "experience_max": null,
     "experience_level": "unspecified",
     "experience_match": "Check JD",
-    "company_name": "Empower India"
+    "company_name": "Empower India",
+    "is_direct_ats": false
   },
   {
     "id": "li-4488790815",
@@ -1278,7 +1303,8 @@
     "experience_max": null,
     "experience_level": "unspecified",
     "experience_match": "Check JD",
-    "company_name": "FastSwitch - Great Lakes Pvt Ltd."
+    "company_name": "FastSwitch - Great Lakes Pvt Ltd.",
+    "is_direct_ats": false
   },
   {
     "id": "li-4488486802",
@@ -1324,7 +1350,8 @@
     "experience_max": null,
     "experience_level": "unspecified",
     "experience_match": "Check JD",
-    "company_name": "HP"
+    "company_name": "HP",
+    "is_direct_ats": false
   },
   {
     "id": "li-4484933468",
@@ -1370,7 +1397,8 @@
     "experience_max": 12,
     "experience_level": "senior",
     "experience_match": "Senior Level (6+ yrs)",
-    "company_name": "Bain & Company"
+    "company_name": "Bain & Company",
+    "is_direct_ats": false
   },
   {
     "id": "li-4488721314",
@@ -1411,12 +1439,13 @@
     "_status": "new",
     "_scannedAt": "2026-11-09T20:32:52.723Z",
     "target_role": "Machine Learning Engineer",
-    "experience_required": "7+ yrs",
-    "experience_min": 7,
-    "experience_max": 10,
-    "experience_level": "senior",
-    "experience_match": "Senior Level (5+ yrs)",
-    "company_name": "YMinds.AI"
+    "experience_required": "Not specified",
+    "experience_min": null,
+    "experience_max": null,
+    "experience_level": "unspecified",
+    "experience_match": "Check JD",
+    "company_name": "YMinds.AI",
+    "is_direct_ats": false
   },
   {
     "id": "li-4484927678",
@@ -1462,7 +1491,8 @@
     "experience_max": 12,
     "experience_level": "senior",
     "experience_match": "Senior Level (6+ yrs)",
-    "company_name": "Bain & Company"
+    "company_name": "Bain & Company",
+    "is_direct_ats": false
   },
   {
     "id": "li-4412284880",
@@ -1508,7 +1538,8 @@
     "experience_max": null,
     "experience_level": "unspecified",
     "experience_match": "Check JD",
-    "company_name": "Universal Robots"
+    "company_name": "Universal Robots",
+    "is_direct_ats": false
   },
   {
     "id": "nk-101126000099",
@@ -1554,7 +1585,8 @@
     "experience_max": 7,
     "experience_level": "mid",
     "experience_match": "Mid Level (3-5 yrs)",
-    "company_name": "Mohammed Khaleel Mohiuddin"
+    "company_name": "Mohammed Khaleel Mohiuddin",
+    "is_direct_ats": false
   },
   {
     "id": "nk-091126002440",
@@ -1600,7 +1632,8 @@
     "experience_max": 13,
     "experience_level": "senior",
     "experience_match": "Senior Level (5+ yrs)",
-    "company_name": "Criticalriver"
+    "company_name": "Criticalriver",
+    "is_direct_ats": false
   },
   {
     "id": "nk-021126009486",
@@ -1646,7 +1679,8 @@
     "experience_max": 8,
     "experience_level": "mid",
     "experience_match": "Mid Level (3-5 yrs)",
-    "company_name": "Collabera Talent Solutions"
+    "company_name": "Collabera Talent Solutions",
+    "is_direct_ats": false
   },
   {
     "id": "nk-050326022096",
@@ -1692,7 +1726,8 @@
     "experience_max": 5,
     "experience_level": "mid",
     "experience_match": "Ideal Match (0-2 yrs)",
-    "company_name": "Shivoham Infosolutions"
+    "company_name": "Shivoham Infosolutions",
+    "is_direct_ats": false
   },
   {
     "id": "nk-091126007775",
@@ -1738,7 +1773,8 @@
     "experience_max": 7,
     "experience_level": "senior",
     "experience_match": "Senior Level (5+ yrs)",
-    "company_name": "Dodge Global Network"
+    "company_name": "Dodge Global Network",
+    "is_direct_ats": false
   },
   {
     "id": "nk-091126007764",
@@ -1784,7 +1820,8 @@
     "experience_max": 4,
     "experience_level": "mid",
     "experience_match": "Mid Level (3-5 yrs)",
-    "company_name": "Nxtwave Disruptive Technologies (Hiring for a Client)"
+    "company_name": "Nxtwave Disruptive Technologies (Hiring for a Client)",
+    "is_direct_ats": false
   },
   {
     "id": "nk-091126007763",
@@ -1830,7 +1867,8 @@
     "experience_max": 9,
     "experience_level": "mid",
     "experience_match": "Mid Level (3-5 yrs)",
-    "company_name": "Nxtwave Disruptive Technologies(Hiring for a Client)"
+    "company_name": "Nxtwave Disruptive Technologies(Hiring for a Client)",
+    "is_direct_ats": false
   },
   {
     "id": "nk-091126007694",
@@ -1876,7 +1914,8 @@
     "experience_max": 20,
     "experience_level": "senior",
     "experience_match": "Senior Level (5+ yrs)",
-    "company_name": "Indegene"
+    "company_name": "Indegene",
+    "is_direct_ats": false
   },
   {
     "id": "nk-091126007567",
@@ -1922,7 +1961,8 @@
     "experience_max": 10,
     "experience_level": "senior",
     "experience_match": "Senior Level (5+ yrs)",
-    "company_name": "Yeel India"
+    "company_name": "Yeel India",
+    "is_direct_ats": false
   },
   {
     "id": "nk-050426003266",
@@ -1968,7 +2008,8 @@
     "experience_max": 14,
     "experience_level": "senior",
     "experience_match": "Senior Level (5+ yrs)",
-    "company_name": "Tiger Analytics"
+    "company_name": "Tiger Analytics",
+    "is_direct_ats": false
   },
   {
     "id": "nk-091126007566",
@@ -2014,7 +2055,8 @@
     "experience_max": 4,
     "experience_level": "mid",
     "experience_match": "Good Match (1-3 yrs)",
-    "company_name": "THE Lake And Valley Creative Factory"
+    "company_name": "THE Lake And Valley Creative Factory",
+    "is_direct_ats": false
   },
   {
     "id": "nk-091126007407",
@@ -2060,7 +2102,8 @@
     "experience_max": 4,
     "experience_level": "mid",
     "experience_match": "Good Match (1-3 yrs)",
-    "company_name": "Toshiba Software India"
+    "company_name": "Toshiba Software India",
+    "is_direct_ats": false
   },
   {
     "id": "nk-170826035054",
@@ -2106,7 +2149,8 @@
     "experience_max": 12,
     "experience_level": "senior",
     "experience_match": "Senior Level (5+ yrs)",
-    "company_name": "Indegene"
+    "company_name": "Indegene",
+    "is_direct_ats": false
   },
   {
     "id": "nk-091126007340",
@@ -2152,7 +2196,8 @@
     "experience_max": 8,
     "experience_level": "mid",
     "experience_match": "Mid Level (3-5 yrs)",
-    "company_name": "Infosys"
+    "company_name": "Infosys",
+    "is_direct_ats": false
   },
   {
     "id": "nk-091126007288",
@@ -2198,7 +2243,8 @@
     "experience_max": 8,
     "experience_level": "mid",
     "experience_match": "Mid Level (3-5 yrs)",
-    "company_name": "Infosys"
+    "company_name": "Infosys",
+    "is_direct_ats": false
   },
   {
     "site": "wellfound",
@@ -2317,7 +2363,8 @@
     "experience_max": null,
     "experience_level": "unspecified",
     "experience_match": "Check JD",
-    "company": "Simplismart"
+    "company": "Simplismart",
+    "is_direct_ats": false
   },
   {
     "site": "wellfound",
@@ -2344,7 +2391,8 @@
     "experience_max": 12,
     "experience_level": "senior",
     "experience_match": "Senior Level (6+ yrs)",
-    "company": "Simplismart"
+    "company": "Simplismart",
+    "is_direct_ats": false
   },
   {
     "site": "wellfound",
@@ -2371,7 +2419,8 @@
     "experience_max": null,
     "experience_level": "unspecified",
     "experience_match": "Check JD",
-    "company": "Simplismart"
+    "company": "Simplismart",
+    "is_direct_ats": false
   },
   {
     "site": "yc",
@@ -2398,7 +2447,8 @@
     "experience_max": 12,
     "experience_level": "senior",
     "experience_match": "Senior Level (6+ yrs)",
-    "company": "Aios"
+    "company": "Aios",
+    "is_direct_ats": true
   },
   {
     "site": "yc",
@@ -2425,7 +2475,8 @@
     "experience_max": 12,
     "experience_level": "senior",
     "experience_match": "Senior Level (6+ yrs)",
-    "company": "Cyble"
+    "company": "Cyble",
+    "is_direct_ats": true
   },
   {
     "site": "yc",
@@ -2452,7 +2503,8 @@
     "experience_max": null,
     "experience_level": "unspecified",
     "experience_match": "Check JD",
-    "company": "Retell Ai"
+    "company": "Retell Ai",
+    "is_direct_ats": true
   },
   {
     "site": "wellfound",
@@ -2476,7 +2528,9 @@
     "experience_match": "Mid Level (3-5 yrs)",
     "target_role": "Deep Learning / Generative AI Engineer",
     "_scannedAt": "2026-06-03",
-    "_id": "job-wf-53"
+    "_id": "job-wf-53",
+    "_status": "new",
+    "is_direct_ats": false
   },
   {
     "site": "wellfound",
@@ -2500,7 +2554,9 @@
     "experience_match": "Check JD",
     "target_role": "Deep Learning / Generative AI Engineer",
     "_scannedAt": "2026-08-11",
-    "_id": "job-wf-55"
+    "_id": "job-wf-55",
+    "_status": "new",
+    "is_direct_ats": false
   },
   {
     "site": "wellfound",
@@ -2524,7 +2580,9 @@
     "experience_match": "Mid Level (3-5 yrs)",
     "target_role": "Computer Vision Engineer",
     "_scannedAt": "2026-11-02",
-    "_id": "job-wf-57"
+    "_id": "job-wf-57",
+    "_status": "new",
+    "is_direct_ats": false
   },
   {
     "site": "wellfound",
@@ -2548,7 +2606,9 @@
     "experience_match": "Mid Level (3-5 yrs)",
     "target_role": "Deep Learning / Generative AI Engineer",
     "_scannedAt": "2026-10-28",
-    "_id": "job-wf-59"
+    "_id": "job-wf-59",
+    "_status": "new",
+    "is_direct_ats": false
   },
   {
     "site": "wellfound",
@@ -2572,7 +2632,9 @@
     "experience_match": "Good Match (1-3 yrs)",
     "target_role": "Computer Vision Engineer",
     "_scannedAt": "2026-08-27",
-    "_id": "job-wf-61"
+    "_id": "job-wf-61",
+    "_status": "new",
+    "is_direct_ats": false
   },
   {
     "site": "wellfound",
@@ -2596,7 +2658,9 @@
     "experience_match": "Senior Level (5+ yrs)",
     "target_role": "Edge AI / Embedded ML Engineer",
     "_scannedAt": "2026-09-07",
-    "_id": "job-wf-63"
+    "_id": "job-wf-63",
+    "_status": "new",
+    "is_direct_ats": false
   },
   {
     "site": "wellfound",
@@ -2620,7 +2684,9 @@
     "experience_match": "Ideal Match (0-2 yrs)",
     "target_role": "Computer Vision Engineer",
     "_scannedAt": "2026-10-14",
-    "_id": "job-wf-65"
+    "_id": "job-wf-65",
+    "_status": "new",
+    "is_direct_ats": false
   },
   {
     "site": "wellfound",
@@ -2644,7 +2710,9 @@
     "experience_match": "Ideal Match (0-2 yrs)",
     "target_role": "Computer Vision Engineer",
     "_scannedAt": "2026-09-15",
-    "_id": "job-wf-67"
+    "_id": "job-wf-67",
+    "_status": "new",
+    "is_direct_ats": false
   },
   {
     "site": "wellfound",
@@ -2668,7 +2736,9 @@
     "experience_match": "Good Match (1-3 yrs)",
     "target_role": "Computer Vision Engineer",
     "_scannedAt": "2026-08-22",
-    "_id": "job-wf-69"
+    "_id": "job-wf-69",
+    "_status": "new",
+    "is_direct_ats": false
   },
   {
     "site": "wellfound",
@@ -2692,7 +2762,9 @@
     "experience_match": "Mid Level (3-5 yrs)",
     "target_role": "Computer Vision Engineer",
     "_scannedAt": "2026-09-02",
-    "_id": "job-wf-71"
+    "_id": "job-wf-71",
+    "_status": "new",
+    "is_direct_ats": false
   },
   {
     "site": "wellfound",
@@ -2716,7 +2788,9 @@
     "experience_match": "Senior Level (5+ yrs)",
     "target_role": "Deep Learning / Generative AI Engineer",
     "_scannedAt": "2026-09-11",
-    "_id": "job-wf-73"
+    "_id": "job-wf-73",
+    "_status": "new",
+    "is_direct_ats": false
   },
   {
     "site": "wellfound",
@@ -2740,6 +2814,8 @@
     "experience_match": "Ideal Match (0-2 yrs)",
     "target_role": "Computer Vision Engineer",
     "_scannedAt": "2026-11-09",
-    "_id": "job-wf-75"
+    "_id": "job-wf-75",
+    "_status": "new",
+    "is_direct_ats": false
   }
 ]

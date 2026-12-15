@@ -16,7 +16,7 @@
   <noscript>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   </noscript>
-  <link rel="stylesheet" href="/style.css?v=20261130c">
+  <link rel="stylesheet" href="/style.css?v=20261216a">
 </head>
 <body>
   <!-- Top Glass Header Navigation -->
@@ -47,14 +47,18 @@
           <span class="tab-text">All Jobs</span>
           <span class="badge-count" id="header-jobs-badge">0</span>
         </button>
-        <button class="tab-btn" data-view="recommended-projects" role="tab" aria-selected="false">
-          <span class="tab-icon">✨</span>
-          <span class="tab-text">Projects</span>
-          <span class="badge-count" id="header-projects-badge">0</span>
+        <button class="tab-btn" data-view="outreach" role="tab" aria-selected="false">
+          <span class="tab-icon">📡</span>
+          <span class="tab-text">Outreach Radar</span>
+          <span class="badge-count" id="header-outreach-badge">0</span>
         </button>
         <button class="tab-btn" data-view="history" role="tab" aria-selected="false">
           <span class="tab-icon">📜</span>
           <span class="tab-text">Tracker</span>
+        </button>
+        <button class="tab-btn" data-view="quotas" role="tab" aria-selected="false">
+          <span class="tab-icon">⚙️</span>
+          <span class="tab-text">Quotas</span>
         </button>
       </nav>
     </div>
@@ -71,13 +75,18 @@
       <span class="mobile-tab-label">Jobs</span>
       <span class="mobile-badge" id="mobile-jobs-badge">0</span>
     </button>
-    <button class="mobile-tab-btn" data-view="recommended-projects">
-      <span class="mobile-tab-icon">✨</span>
-      <span class="mobile-tab-label">Projects</span>
+    <button class="mobile-tab-btn" data-view="outreach">
+      <span class="mobile-tab-icon">📡</span>
+      <span class="mobile-tab-label">Radar</span>
+      <span class="mobile-badge" id="mobile-outreach-badge">0</span>
     </button>
     <button class="mobile-tab-btn" data-view="history">
       <span class="mobile-tab-icon">📜</span>
       <span class="mobile-tab-label">Tracker</span>
+    </button>
+    <button class="mobile-tab-btn" data-view="quotas">
+      <span class="mobile-tab-icon">⚙️</span>
+      <span class="mobile-tab-label">Quotas</span>
     </button>
   </nav>
 
@@ -181,11 +190,13 @@
             <div class="form-col flex-1">
               <label class="input-lbl">Portal &amp; Source Configuration</label>
               <select id="scan-sites" class="styled-select">
-                <option value="indeed,linkedin,naukri,wellfound,yc" selected>🔥 Ultimate Combo (Naukri, LinkedIn, Indeed, Wellfound, YC)</option>
-                <option value="wellfound,yc">🦄 Startup Special (Wellfound + YC Startups)</option>
-                <option value="wellfound">🌟 Wellfound Only (AngelList Talent)</option>
-                <option value="yc">🚀 YC Jobs Only (Y Combinator)</option>
-                <option value="indeed,linkedin,naukri">🇮🇳 Big Tech India (Naukri, LinkedIn, Indeed)</option>
+                <option value="indeed,linkedin,naukri,wellfound,yc,simplify,unstop,remote_boards,internshala,wttj" selected>🔥 Full Zero-Cost Stack (Simplify GitHub + Unstop + Internshala + WTTJ + Startups + Naukri/LI/Indeed)</option>
+                <option value="simplify,unstop,internshala">🎓 Internships &amp; Freshers Only (Simplify GitHub + Unstop + Internshala)</option>
+                <option value="wellfound,yc,wttj,remote_boards">🦄 Startups &amp; Direct Remote (Wellfound + YC + WTTJ/Otta + Remotive/Arbeitnow/Himalayas)</option>
+                <option value="simplify">🐙 SimplifyJobs GitHub Only (Daily Internships &amp; New Grad ATS)</option>
+                <option value="unstop,internshala">🇮🇳 India Internships &amp; Hackathons (Unstop + Internshala)</option>
+                <option value="wellfound,yc">🌟 Startup Special (Wellfound + YC Startups)</option>
+                <option value="indeed,linkedin,naukri">💼 Big Tech &amp; Aggregators (Naukri, LinkedIn, Indeed)</option>
                 <option value="linkedin">💼 LinkedIn Only</option>
                 <option value="naukri">💼 Naukri Only</option>
                 <option value="indeed">🌐 Indeed Only</option>
@@ -195,16 +206,25 @@
 
           <div class="scan-btn-group" style="margin-top:14px;">
             <button id="btn-scan" class="btn btn-primary" onclick="scanJobs()">
-              <span>🔍 Scan Portals (with Security Gate)</span>
+              <span>🔍 Scan All Portals (with Security Gate)</span>
             </button>
             <button id="btn-scan-ats" class="btn btn-outline" onclick="scanAts()">
-              <span>🏢 Scan ATS Boards (Greenhouse/Lever/Ashby)</span>
+              <span>🏢 Scan &amp; Import ATS Boards (Greenhouse/Lever/Ashby)</span>
             </button>
           </div>
 
-          <div class="search-projects-hint" style="margin-top:10px;">
-            <span>✨ Want to see real projects people showcased on X, LinkedIn &amp; dev socials for this role?</span>
-            <button class="btn btn-ghost btn-sm" onclick="openRecommendedProjectsFromScanner()">View Recommended Projects →</button>
+          <!-- Direct-to-ATS & India Internship Radar (Zero-Ghost-Job Community Stack) -->
+          <div class="radar-bar">
+            <span class="radar-label">📡 Direct-to-ATS &amp; Internship Radar (Apply within 48h directly on company site):</span>
+            <div class="radar-links">
+              <a href="https://hiring.cafe/?searchState=%7B%22seniority%22%3A%5B%22Entry%20Level%22%2C%22Internship%22%5D%7D" target="_blank" rel="noopener" class="radar-pill">☕ HiringCafe (0-2 yrs / Intern)</a>
+              <a href="https://github.com/SimplifyJobs/Summer2026-Internships" target="_blank" rel="noopener" class="radar-pill">🐙 Simplify Internships</a>
+              <a href="https://github.com/SimplifyJobs/New-Grad-Positions" target="_blank" rel="noopener" class="radar-pill">🎓 Simplify New Grad</a>
+              <a href="https://unstop.com/internships" target="_blank" rel="noopener" class="radar-pill">🎯 Unstop India</a>
+              <a href="https://internship.aicte-india.org/" target="_blank" rel="noopener" class="radar-pill">🏛️ AICTE Portal</a>
+              <a href="https://pminternship.mca.gov.in/" target="_blank" rel="noopener" class="radar-pill">🇮🇳 PM Internship</a>
+              <a href="https://campus.naukri.com/" target="_blank" rel="noopener" class="radar-pill">💼 Naukri Campus</a>
+            </div>
           </div>
 
           <div id="scan-status" class="status-msg hidden"></div>
@@ -253,10 +273,6 @@
           <span class="search-icon">🔎</span>
           <input type="text" id="job-search-input" class="search-input" placeholder="Search by title, company, technology (e.g. YOLO, PyTorch, TensorRT, Optum)..." oninput="applySortAndFilter()">
           <button class="clear-search-btn" onclick="clearSearch()" id="clear-search-btn" style="display:none;">✕</button>
-        </div>
-        <div id="job-search-projects-hint" class="search-projects-hint">
-          <span id="job-search-projects-hint-text">✨ Discover social-media project showcases for this role in the Recommended Projects tab</span>
-          <button class="btn btn-ghost btn-sm" onclick="openRecommendedProjectsFromJobSearch()">Explore Recommended Projects →</button>
         </div>
 
         <!-- Ranking Dropdown & Experience Priority -->
@@ -335,6 +351,24 @@
               <button class="filter-pill" data-type="contract" onclick="setTypeFilter('contract')">📝 Contract / Freelance</button>
             </div>
           </div>
+
+          <!-- Platform / Source Filter Row -->
+          <div class="pill-group-row">
+            <span class="pill-group-label">SOURCE:</span>
+            <div class="pill-scroll-list source-filter-pills">
+              <button class="filter-pill active" data-source="all" onclick="setSourceFilter('all')">🌐 All Portals</button>
+              <button class="filter-pill" data-source="direct-ats" onclick="setSourceFilter('direct-ats')">🏢 Direct ATS Only</button>
+              <button class="filter-pill" data-source="simplify_github" onclick="setSourceFilter('simplify_github')">🐙 Simplify GitHub</button>
+              <button class="filter-pill" data-source="unstop" onclick="setSourceFilter('unstop')">🎯 Unstop</button>
+              <button class="filter-pill" data-source="internshala" onclick="setSourceFilter('internshala')">🇮🇳 Internshala</button>
+              <button class="filter-pill" data-source="wellfound" onclick="setSourceFilter('wellfound')">🌟 Wellfound</button>
+              <button class="filter-pill" data-source="yc" onclick="setSourceFilter('yc')">🚀 YC</button>
+              <button class="filter-pill" data-source="remote" onclick="setSourceFilter('remote')">🌿 WTTJ / Remote</button>
+              <button class="filter-pill" data-source="naukri" onclick="setSourceFilter('naukri')">💼 Naukri</button>
+              <button class="filter-pill" data-source="linkedin" onclick="setSourceFilter('linkedin')">💼 LinkedIn</button>
+              <button class="filter-pill" data-source="indeed" onclick="setSourceFilter('indeed')">🔎 Indeed</button>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -347,79 +381,7 @@
       </div>
     </main>
 
-    <!-- VIEW 3: Recommended Projects (Social & Dev Showcases) -->
-    <main id="view-recommended-projects" class="view">
-      <div class="view-header-row">
-        <div>
-          <h2>✨ Recommended Projects from Social Showcases</h2>
-          <p class="view-sub">Discover real projects engineers built &amp; shared on X/Twitter, LinkedIn, Hacker News, Dev.to, Hugging Face, Medium &amp; GitHub for a target role</p>
-        </div>
-        <button class="btn btn-ghost btn-sm" onclick="searchRecommendedProjects(true)">↻ Refresh</button>
-      </div>
-
-      <section class="filter-panel">
-        <div class="social-search-row">
-          <div class="search-bar-wrap" style="flex:1;margin-bottom:0;">
-            <span class="search-icon">🚀</span>
-            <input type="text" id="social-project-query" class="search-input" value="Computer Vision Engineer" placeholder="Enter target role or domain (e.g. Forward Deployed Engineer, Computer Vision, Edge AI)..." onkeydown="if(event.key==='Enter'){searchRecommendedProjects();}">
-          </div>
-          <button id="btn-search-social-projects" class="btn btn-primary" onclick="searchRecommendedProjects()">
-            🔎 Search Social Projects
-          </button>
-        </div>
-
-        <!-- Quick Role Presets -->
-        <div class="filter-pills-container" style="margin-top:12px;">
-          <div class="pill-group-row">
-            <span class="pill-group-label">ROLE:</span>
-            <div class="pill-scroll-list">
-              <button class="filter-pill" onclick="setSocialRolePreset('Computer Vision Engineer')">👁️ Computer Vision</button>
-              <button class="filter-pill" onclick="setSocialRolePreset('Forward Deployed Engineer')">🚀 Forward Deployed Eng</button>
-              <button class="filter-pill" onclick="setSocialRolePreset('Machine Learning Engineer')">🤖 ML Engineer</button>
-              <button class="filter-pill" onclick="setSocialRolePreset('Edge AI Engineer')">⚡ Edge AI</button>
-              <button class="filter-pill" onclick="setSocialRolePreset('Deep Learning LLM Engineer')">🧠 Deep Learning / LLM</button>
-              <button class="filter-pill" onclick="setSocialRolePreset('MLOps Engineer')">⚙️ MLOps</button>
-            </div>
-          </div>
-
-          <!-- Platform Filter Row -->
-          <div class="pill-group-row">
-            <span class="pill-group-label">SOURCE:</span>
-            <div class="pill-scroll-list social-platform-pills">
-              <button class="filter-pill active" data-platform="all" onclick="setSocialPlatformFilter('all')">🌐 All Platforms</button>
-              <button class="filter-pill" data-platform="x" onclick="setSocialPlatformFilter('x')">𝕏 X / Twitter</button>
-              <button class="filter-pill" data-platform="linkedin" onclick="setSocialPlatformFilter('linkedin')">💼 LinkedIn</button>
-              <button class="filter-pill" data-platform="hackernews" onclick="setSocialPlatformFilter('hackernews')">🟧 Hacker News</button>
-              <button class="filter-pill" data-platform="devto" onclick="setSocialPlatformFilter('devto')">👩‍💻 Dev.to</button>
-              <button class="filter-pill" data-platform="huggingface" onclick="setSocialPlatformFilter('huggingface')">🤗 Hugging Face</button>
-              <button class="filter-pill" data-platform="medium" onclick="setSocialPlatformFilter('medium')">✍️ Medium</button>
-              <button class="filter-pill" data-platform="github" onclick="setSocialPlatformFilter('github')">🐙 GitHub</button>
-              <button class="filter-pill" data-platform="saved" onclick="setSocialPlatformFilter('saved')">📌 Saved (<span id="saved-projects-count">0</span>)</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Direct Live Search Links for X/Twitter & LinkedIn -->
-        <div class="social-direct-bar">
-          <span class="social-direct-label">Live Social Feeds for "<strong id="social-query-label">Computer Vision Engineer</strong>":</span>
-          <div class="social-direct-actions">
-            <a id="direct-x-search-link" href="https://x.com/search?q=computer%20vision%20built%20project&f=live" target="_blank" rel="noopener" class="btn btn-outline btn-sm">𝕏 Search Posts on X</a>
-            <a id="direct-linkedin-search-link" href="https://www.linkedin.com/search/results/content/?keywords=computer%20vision%20project%20built" target="_blank" rel="noopener" class="btn btn-outline btn-sm">💼 Search Posts on LinkedIn</a>
-          </div>
-        </div>
-      </section>
-
-      <div id="recommended-projects-meta" class="recommended-projects-meta hidden"></div>
-
-      <div id="recommended-projects-list" class="recommended-projects-grid">
-        <div class="empty-state">
-          <div class="empty-icon">✨</div>
-          <p>Choose a role above or click <strong>Search Social Projects</strong> to discover showcased projects and descriptions.</p>
-        </div>
-      </div>
-    </main>
-
-    <!-- VIEW 4: Career-Ops Tracker -->
+    <!-- VIEW 3: Career-Ops Tracker -->
     <main id="view-history" class="view">
       <div class="view-header-row">
         <div>
@@ -431,9 +393,18 @@
 
       <div class="tracker-filter-bar">
         <button class="filter-tab active" data-filter="all" onclick="filterTracked('all')">All Tracked</button>
-        <button class="filter-tab" data-filter="Applied" onclick="filterTracked('Applied')">✅ Applied</button>
         <button class="filter-tab" data-filter="Evaluated" onclick="filterTracked('Evaluated')">📊 Evaluated</button>
+        <button class="filter-tab" data-filter="Applied" onclick="filterTracked('Applied')">✅ Applied</button>
+        <button class="filter-tab" data-filter="Assessment" onclick="filterTracked('Assessment')">🧪 Assessment</button>
         <button class="filter-tab" data-filter="Interview" onclick="filterTracked('Interview')">🎙️ Interview</button>
+        <button class="filter-tab" data-filter="Offer" onclick="filterTracked('Offer')">🏆 Offer</button>
+      </div>
+
+      <div class="habits-banner">
+        <strong>💡 3 Community Habits That Multiply Callbacks:</strong>
+        <span>1) Apply directly on the company site within <strong>24–48h</strong></span> ·
+        <span>2) Use a <strong>dedicated job-search email</strong> so invites never bury</span> ·
+        <span>3) Keep <strong>1 master resume per role track</strong> (swap top ATS keywords only)</span>
       </div>
 
       <div id="history-list" class="jobs-list" style="margin-top:14px;">
@@ -444,7 +415,161 @@
       </div>
     </main>
 
+    <!-- VIEW 4: Personal Outreach Radar (<24h Hiring Posts + Seed Funding + 20/Day Compose) -->
+    <main id="view-outreach" class="view">
+      <div class="outreach-top-bar">
+        <div class="outreach-goal-panel">
+          <div class="outreach-goal-header">
+            <span class="outreach-goal-title">📡 Daily Outreach Goal (IST)</span>
+            <span id="outreach-sent-counter" class="outreach-sent-counter">0 / 20 Sent Today</span>
+          </div>
+          <div class="outreach-progress-track">
+            <div id="outreach-progress-fill" class="outreach-progress-fill" style="width:0%;"></div>
+          </div>
+          <div id="outreach-celebrate-msg" class="outreach-celebrate hidden">🎉 20 / 20 Daily Goal Reached — solid work today!</div>
+        </div>
+
+        <div class="outreach-mini-stats">
+          <div class="outreach-stat-chip">
+            <span class="outreach-stat-val" id="outreach-total-emailed">0</span>
+            <span class="outreach-stat-lbl">Total Emailed</span>
+          </div>
+          <div class="outreach-stat-chip">
+            <span class="outreach-stat-val stat-green" id="outreach-reply-rate">0%</span>
+            <span class="outreach-stat-lbl">Reply Rate</span>
+          </div>
+          <div class="outreach-stat-chip">
+            <span class="outreach-stat-val stat-blue" id="outreach-pending-high">0</span>
+            <span class="outreach-stat-lbl">Pending &ge;7/10</span>
+          </div>
+        </div>
+
+        <div class="outreach-header-actions">
+          <button id="btn-run-outreach-scan" class="btn btn-primary btn-sm" onclick="runOutreachRadarScan(false)">
+            📡 Scan Radar
+          </button>
+          <button class="btn btn-outline btn-sm" onclick="runOutreachRadarScan(true)" title="Test pipeline offline with mock RSS + Serper payloads">
+            🧪 Dry-Run
+          </button>
+          <button class="btn btn-success btn-sm" onclick="openQuickAddLeadModal()">
+            + Quick Add Lead
+          </button>
+        </div>
+      </div>
+
+      <!-- Filter & Search Controls -->
+      <section class="filter-panel" style="margin-top:12px;">
+        <div class="search-bar-wrap">
+          <span class="search-icon">🔎</span>
+          <input type="text" id="outreach-search-input" class="search-input" placeholder="Search company, role, contact name, summary, or proof hook..." oninput="renderOutreachLeads()">
+        </div>
+
+        <div class="filter-pills-container">
+          <div class="pill-group-row">
+            <span class="pill-group-label">SIGNAL:</span>
+            <div class="pill-scroll-list outreach-signal-tabs">
+              <button class="filter-pill active" data-osignal="all" onclick="setOutreachSignalFilter('all')">🌐 All Signals</button>
+              <button class="filter-pill" data-osignal="hiring_post" onclick="setOutreachSignalFilter('hiring_post')">⚡ Hiring Posts (&lt;24h)</button>
+              <button class="filter-pill" data-osignal="seed_funding" onclick="setOutreachSignalFilter('seed_funding')">🌱 Seed Funding</button>
+            </div>
+          </div>
+
+          <div class="pill-group-row">
+            <span class="pill-group-label">STATUS:</span>
+            <div class="pill-scroll-list outreach-status-pills">
+              <button class="filter-pill active" data-ostatus="new" onclick="setOutreachStatusFilter('new')">📬 To Contact</button>
+              <button class="filter-pill" data-ostatus="emailed" onclick="setOutreachStatusFilter('emailed')">✉️ Emailed</button>
+              <button class="filter-pill" data-ostatus="replied" onclick="setOutreachStatusFilter('replied')">💬 Replied</button>
+              <button class="filter-pill" data-ostatus="skipped" onclick="setOutreachStatusFilter('skipped')">⏭️ Skipped</button>
+              <button class="filter-pill" data-ostatus="all" onclick="setOutreachStatusFilter('all')">All</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div id="outreach-leads-list" class="outreach-leads-grid">
+        <div class="empty-state">
+          <div class="empty-icon">📡</div>
+          <p>Loading Outreach Radar leads...</p>
+        </div>
+      </div>
+    </main>
+
+    <!-- VIEW 5: Outreach Quotas & Setup -->
+    <main id="view-quotas" class="view">
+      <div class="view-header-row">
+        <div>
+          <h2>⚙️ Free-Tier API Quotas &amp; Radar Setup</h2>
+          <p class="view-sub">₹0/month usage guardrails, active Serper dorks, RSS feeds, and candidate proof points</p>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="loadOutreachData()">↻ Refresh Quotas</button>
+      </div>
+
+      <section class="step-section-box" style="margin-top:12px;">
+        <div class="step-box-title" style="color:#38bdf8;margin-bottom:10px;">📊 Monthly Free-Tier API Usage</div>
+        <div id="outreach-quota-bars" class="quota-bars-grid"></div>
+      </section>
+
+      <section class="step-section-box">
+        <div class="step-box-title" style="color:#34d399;margin-bottom:8px;">🎯 Active Resume Proof Points (for matched_proof_hook)</div>
+        <div id="outreach-proof-points" class="quota-info-list"></div>
+      </section>
+
+      <section class="step-section-box">
+        <div class="step-box-title" style="color:#fbbf24;margin-bottom:8px;">🔎 Active Serper &lt;24h LinkedIn &amp; X Queries</div>
+        <div id="outreach-dorks-list" class="quota-info-list"></div>
+      </section>
+
+      <section class="step-section-box">
+        <div class="step-box-title" style="color:#a78bfa;margin-bottom:8px;">📰 Active Seed Funding RSS Feeds (Last 48h)</div>
+        <div id="outreach-rss-list" class="quota-info-list"></div>
+      </section>
+    </main>
+
   </div> <!-- /app-shell -->
+
+  <!-- Quick Add Lead Modal -->
+  <div id="quick-add-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" onclick="closeQuickAddLeadModal()"></div>
+    <div class="modal-dialog" style="max-width:560px;height:auto;max-height:90vh;">
+      <div class="modal-header-sticky">
+        <div class="modal-top-bar">
+          <div class="modal-heading-group">
+            <h2 class="flow-title">➕ Quick Add Outreach Lead</h2>
+            <div class="flow-company">Add a startup, founder, or hiring post you spotted manually</div>
+          </div>
+          <button class="modal-close-circle" onclick="closeQuickAddLeadModal()" title="Close">✕</button>
+        </div>
+      </div>
+      <div class="modal-body-scrollable" style="padding:16px;">
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input id="qa-company" type="text" class="search-input" style="flex:2;min-width:180px;" placeholder="Company Name * (e.g. VayuEdge Robotics)">
+            <input id="qa-domain" type="text" class="search-input" style="flex:1;min-width:140px;" placeholder="Domain (e.g. vayuedge.ai)">
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <select id="qa-signal-type" class="styled-select" style="flex:1;">
+              <option value="hiring_post">⚡ Hiring Post (&lt;24h)</option>
+              <option value="seed_funding">🌱 Seed Funding</option>
+            </select>
+            <input id="qa-role" type="text" class="search-input" style="flex:2;" placeholder="Role (e.g. Founding Edge AI Engineer)" value="AI / ML Engineer">
+          </div>
+          <input id="qa-source-url" type="url" class="search-input" placeholder="Source Post / Article URL (optional)">
+          <input id="qa-summary" type="text" class="search-input" placeholder="1-line summary (e.g. Seed robotics startup doing TFLite on drones)">
+          <input id="qa-proof-hook" type="text" class="search-input" placeholder="Matched Proof Hook (<=15 words)" value="Cut SSD MobileNet V2 97.4% & MoveNet 59.4% via uint8 TFLite quantization">
+          <div style="border-top:1px solid var(--border-subtle);padding-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
+            <input id="qa-contact-name" type="text" class="search-input" style="flex:1;min-width:150px;" placeholder="Founder / Contact Name">
+            <input id="qa-contact-role" type="text" class="search-input" style="flex:1;min-width:140px;" placeholder="Role (e.g. Co-founder & CTO)" value="Co-founder & CTO">
+          </div>
+          <input id="qa-contact-email" type="email" class="search-input" placeholder="Founder Email (e.g. rohan@vayuedge.ai)">
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+            <button class="btn btn-ghost btn-sm" onclick="closeQuickAddLeadModal()">Cancel</button>
+            <button class="btn btn-success btn-sm" onclick="submitQuickAddLead()">✅ Add Lead</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- ========================================================================= -->
   <!-- MODAL: THE FIXED 4-STEP APPLICATION FLOW WIZARD                           -->
@@ -548,6 +673,6 @@
   <!-- Toast Notification Container -->
   <div id="toast-container" class="toast-container"></div>
 
-  <script src="/app.js?v=20261130c"></script>
+  <script src="/app.js?v=20261216a"></script>
 </body>
 </html>

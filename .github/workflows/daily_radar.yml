@@ -1,0 +1,42 @@
+name: Daily Outreach Radar
+
+on:
+  schedule:
+    # 7:00 AM IST (01:30 UTC) and 6:00 PM IST (12:30 UTC)
+    - cron: '30 1 * * *'
+    - cron: '30 12 * * *'
+  workflow_dispatch:
+    inputs:
+      source:
+        description: 'Lead source (all, rss, hiring)'
+        required: false
+        default: 'all'
+
+jobs:
+  radar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install pipeline dependencies
+        run: pip install -r job-pilot/pipeline/requirements.txt
+
+      - name: Run Outreach Radar Pipeline
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
+          SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
+          PROSPEO_API_KEY: ${{ secrets.PROSPEO_API_KEY }}
+          APOLLO_API_KEY: ${{ secrets.APOLLO_API_KEY }}
+          HUNTER_API_KEY: ${{ secrets.HUNTER_API_KEY }}
+          SNOV_API_KEY: ${{ secrets.SNOV_API_KEY }}
+          EXTRA_RSS_FEEDS: ${{ secrets.EXTRA_RSS_FEEDS }}
+        run: python job-pilot/pipeline/main.py --source "${{ github.event.inputs.source || 'all' }}"

@@ -31,14 +31,18 @@ ENV VIRTUAL_ENV=/opt/venv
 RUN python3 -m venv $VIRTUAL_ENV
 ENV PATH="$VIRTUAL_ENV/bin:$PATH"
 
-# Install Python dependencies for scrapers and ai-job-search
+# Install Python dependencies for scrapers, ai-job-search, and Outreach Radar pipeline
 RUN pip install --no-cache-dir \
     python-jobspy \
     pandas \
     beautifulsoup4 \
     requests \
     curl_cffi \
-    markdownify
+    markdownify \
+    feedparser \
+    dnspython \
+    google-genai \
+    pydantic
 
 # Set working directory
 WORKDIR /app
