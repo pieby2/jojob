@@ -3750,47 +3750,151 @@ function sendResearcherToRadar(researcherId) {
   _pushToRadar(r, r.name);
 }
 
-function openImportCsvModal() {
+let importedDocFilename = "";
+
+function openDocHubModal(tab = "import") {
   document.getElementById("import-csv-modal")?.classList.remove("hidden");
+  switchDocHubTab(tab);
+  syncExportDocLinks();
+}
+
+function openImportCsvModal() {
+  openDocHubModal("import");
 }
 
 function closeImportCsvModal() {
   document.getElementById("import-csv-modal")?.classList.add("hidden");
 }
 
+function switchDocHubTab(tab = "import") {
+  document.querySelectorAll("[data-dochub]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.dochub === tab);
+  });
+  document.getElementById("dochub-pane-import")?.classList.toggle("hidden", tab !== "import");
+  document.getElementById("dochub-pane-export")?.classList.toggle("hidden", tab !== "export");
+}
+
+function syncExportDocLinks() {
+  const onlyEmail = Boolean(document.getElementById("exp-only-email")?.checked);
+  const qs = `onlyWithEmail=${onlyEmail ? "true" : "false"}`;
+  const csvLink = document.getElementById("exp-link-csv");
+  const mdLink = document.getElementById("exp-link-md");
+  const htmlLink = document.getElementById("exp-link-html");
+  const jsonLink = document.getElementById("exp-link-json");
+  if (csvLink) csvLink.href = `/api/outreach/export-document?format=csv&${qs}`;
+  if (mdLink) mdLink.href = `/api/outreach/export-document?format=md&${qs}`;
+  if (htmlLink) htmlLink.href = `/api/outreach/export-document?format=html&${qs}`;
+  if (jsonLink) jsonLink.href = `/api/outreach/export-document?format=json&${qs}`;
+}
+
 function handleImportCsvFile(event) {
   const file = event.target.files?.[0];
   if (!file) return;
+  importedDocFilename = file.name || "";
   const reader = new FileReader();
   reader.onload = () => {
     const ta = document.getElementById("imp-csv-text");
     if (ta) ta.value = String(reader.result || "");
+    previewImportDocument();
   };
   reader.readAsText(file);
 }
 
-async function submitImportCsv() {
-  const dataset = document.getElementById("imp-dataset")?.value || "founders";
-  const csvText = document.getElementById("imp-csv-text")?.value?.trim();
-  if (!csvText) {
-    alert("Please paste CSV text or pick a .csv file first.");
+function insertSampleImportDoc() {
+  importedDocFilename = "sample_outreach.csv";
+  const ta = document.getElementById("imp-csv-text");
+  if (ta) {
+    ta.value = `startup_name,what_it_does,person_name,person_role,email,website,batch,is_hiring
+Acme Vision AI,Real-time edge computer vision defect inspection for factories,Riya Sharma,Co-founder & CTO,riya@acmevision.ai,https://acmevision.ai,Seed,true
+PulseVoice Labs,Low-latency multilingual voice agents for Indian healthcare,Karan Mehta,Founder & CEO,karan@pulsevoice.in,https://pulsevoice.in,YC S26,true`;
+  }
+  previewImportDocument();
+}
+
+async function previewImportDocument() {
+  const text = document.getElementById("imp-csv-text")?.value?.trim();
+  const box = document.getElementById("imp-preview-area");
+  if (!text) {
+    alert("Please upload a document or paste content first.");
     return;
   }
   try {
-    const res = await fetchWithRetry("/api/directories/import-csv", {
+    const res = await fetchWithRetry("/api/outreach/preview-document", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ dataset, csvText }),
-      timeoutMs: 20000,
+      body: JSON.stringify({ text, filename: importedDocFilename }),
+      timeoutMs: 15000,
+    }, 0);
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || "Preview failed");
+    const st = data.stats || {};
+    const rows = (data.previewRows || []).slice(0, 12);
+    if (box) {
+      box.classList.remove("hidden");
+      box.innerHTML = `
+        <div style="color:#34d399;font-weight:700;">
+          ✅ Detected <code>${escHtml(data.formatDetected)}</code> — <strong>${st.totalRows || 0}</strong> row(s), <strong>${st.uniqueStartups || 0}</strong> startup(s), <strong>${st.withEmail || 0}</strong> email(s), <strong>${st.withSummary || 0}</strong> with "what it does"
+        </div>
+        <table class="doc-preview-table">
+          <thead><tr><th>Startup</th><th>Person</th><th>Email</th><th>What It Does</th></tr></thead>
+          <tbody>
+            ${rows.map((r) => `
+              <tr>
+                <td><strong>${escHtml(r.startup_name)}</strong>${r.batch_or_stage ? `<br><span style="color:#94a3b8;">${escHtml(r.batch_or_stage)}</span>` : ""}</td>
+                <td>${escHtml(r.person_name)}<br><span style="color:#94a3b8;">${escHtml(r.person_role)}</span></td>
+                <td style="font-family:var(--font-mono);color:#7dd3fc;">${escHtml(r.email || "—")}</td>
+                <td>${escHtml((r.what_it_does || "").slice(0, 120))}</td>
+              </tr>`).join("")}
+          </tbody>
+        </table>
+        ${(st.totalRows || 0) > rows.length ? `<div style="margin-top:5px;color:#94a3b8;">Showing first ${rows.length} of ${st.totalRows} rows.</div>` : ""}`;
+    }
+  } catch (e) {
+    if (box) {
+      box.classList.remove("hidden");
+      box.innerHTML = `<div style="color:#fda4af;">⚠️ ${escHtml(e.message)}</div>`;
+    }
+  }
+}
+
+async function submitImportDocument() {
+  const text = document.getElementById("imp-csv-text")?.value?.trim();
+  const addToQueue = Boolean(document.getElementById("imp-target-queue")?.checked);
+  const addToDirectories = Boolean(document.getElementById("imp-target-dirs")?.checked);
+  if (!text) {
+    alert("Please upload a file or paste your document content first.");
+    return;
+  }
+  if (!addToQueue && !addToDirectories) {
+    alert("Select at least one destination: Daily Queue or Directories.");
+    return;
+  }
+  try {
+    const res = await fetchWithRetry("/api/outreach/import-document", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, filename: importedDocFilename, addToQueue, addToDirectories }),
+      timeoutMs: 30000,
     }, 0);
     const data = await res.json();
     if (!res.ok || data.error) throw new Error(data.error || "Import failed");
-    applyDirectoriesPayload(data);
+    if (data.outreach) applyOutreachPayload(data.outreach);
+    if (data.directories) applyDirectoriesPayload(data.directories);
     closeImportCsvModal();
     const ta = document.getElementById("imp-csv-text");
     if (ta) ta.value = "";
-    showToast(`✅ Imported ${data.imported} row(s) into ${dataset}!`);
+    const fileInput = document.getElementById("imp-file");
+    if (fileInput) fileInput.value = "";
+    const box = document.getElementById("imp-preview-area");
+    if (box) {
+      box.classList.add("hidden");
+      box.innerHTML = "";
+    }
+    importedDocFilename = "";
+    showToast(`✅ Imported ${data.stats?.totalRows || 0} row(s) (${data.importedQueue || 0} to Queue, ${data.importedFounders || 0} founders, ${data.importedStartups || 0} startups)!`);
   } catch (e) {
     alert("Import error: " + e.message);
   }
 }
+
+const submitImportCsv = submitImportDocument;

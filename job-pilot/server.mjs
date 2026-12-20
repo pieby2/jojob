@@ -64,6 +64,11 @@ import {
   sendItemToOutreachRadar,
   ensureOutreachContactForDirectoryItem,
 } from "./lib/directories-store.mjs";
+import {
+  parseOutreachDocument,
+  importOutreachDocument,
+  exportUnifiedOutreachDocument,
+} from "./lib/outreach-doc.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -413,7 +418,7 @@ app.use((req, res, next) => {
 
 // Gzip / Deflate compression for 80%+ smaller responses
 app.use(compression({ level: 6, threshold: 1024 }));
-app.use(express.json({ limit: "5mb" }));
+app.use(express.json({ limit: "10mb" }));
 
 // Browser cache for static assets (CSS, JS, images, icons)
 app.use(express.static(join(__dirname, "public"), {
@@ -1825,6 +1830,71 @@ app.post("/api/directories/import-csv", (req, res) => {
     res.json({ ok: true, ...payload });
   } catch (err) {
     res.status(400).json({ error: err.message });
+  }
+});
+
+// 33. POST /api/outreach/preview-document — Preview parsed rows from a single CSV/TSV/JSON/MD/TXT document
+app.post("/api/outreach/preview-document", (req, res) => {
+  try {
+    const text = String(req.body?.text || "");
+    const filename = String(req.body?.filename || "");
+    const parsed = parseOutreachDocument(text, filename);
+    res.json({
+      ok: true,
+      formatDetected: parsed.formatDetected,
+      stats: parsed.stats,
+      previewRows: parsed.rows.slice(0, 25),
+    });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// 34. POST /api/outreach/import-document — Import all emails, startup details, summaries & people from one document
+app.post("/api/outreach/import-document", (req, res) => {
+  try {
+    const text = String(req.body?.text || "");
+    const filename = String(req.body?.filename || "");
+    const addToQueue = req.body?.addToQueue !== false;
+    const addToDirectories = req.body?.addToDirectories !== false;
+    const result = importOutreachDocument({
+      text,
+      filename,
+      addToQueue,
+      addToDirectories,
+      pythonBin: getPythonBin(),
+    });
+    res.json({
+      ok: true,
+      formatDetected: result.formatDetected,
+      stats: result.stats,
+      importedQueue: result.importedQueue,
+      importedFounders: result.importedFounders,
+      importedStartups: result.importedStartups,
+      skipped: result.skipped,
+      outreach: result.outreachPayload,
+      directories: result.directoriesPayload,
+    });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// 35. GET /api/outreach/export-document — Export ALL emails, startup details, what it does & person names in one document
+app.get("/api/outreach/export-document", (req, res) => {
+  try {
+    const format = String(req.query.format || "csv").toLowerCase();
+    const onlyWithEmail = String(req.query.onlyWithEmail || "").toLowerCase() === "true";
+    const doc = exportUnifiedOutreachDocument({
+      format,
+      onlyWithEmail,
+      pythonBin: getPythonBin(),
+    });
+    res.setHeader("Content-Type", doc.contentType);
+    res.setHeader("Content-Disposition", `attachment; filename="${doc.filename}"`);
+    res.send(doc.body);
+  } catch (err) {
+    res.status(500).send("Export error: " + err.message);
   }
 });
 

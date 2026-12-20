@@ -16,7 +16,7 @@
   <noscript>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   </noscript>
-  <link rel="stylesheet" href="/style.css?v=20261221c">
+  <link rel="stylesheet" href="/style.css?v=20261221d">
 </head>
 <body>
   <!-- Top Glass Header Navigation -->
@@ -461,8 +461,8 @@
           <button class="btn btn-success btn-sm" onclick="openQuickAddLeadModal()">
             + Quick Add
           </button>
-          <button class="btn btn-ghost btn-sm" onclick="openImportCsvModal()">
-            ↑ CSV
+          <button class="btn btn-ghost btn-sm" onclick="openDocHubModal('import')" title="Import or download all emails, startup details, summaries & people in one document">
+            📄 Import / Export Doc
           </button>
         </div>
       </div>
@@ -523,8 +523,8 @@
           <div class="kit-card-footer">
             <span class="kit-free-badge">₹0 · Full CSV</span>
             <span class="kit-card-actions">
-              <button class="kit-link-btn" onclick="openImportCsvModal()">Import ↑</button>
-              <a href="/api/directories/export/bundle.csv" class="kit-link-btn">Bundle ↓</a>
+              <button class="kit-link-btn" onclick="openDocHubModal('import')">Import ↑</button>
+              <button class="kit-link-btn" onclick="openDocHubModal('export')">Export Doc ↓</button>
             </span>
           </div>
         </article>
@@ -746,31 +746,90 @@
     </div>
   </div>
 
-  <!-- Import CSV Modal -->
+  <!-- Unified Single-Document Import / Export Hub Modal -->
   <div id="import-csv-modal" class="modal hidden" role="dialog" aria-modal="true">
     <div class="modal-backdrop" onclick="closeImportCsvModal()"></div>
-    <div class="modal-dialog" style="max-width:560px;height:auto;max-height:90vh;">
+    <div class="modal-dialog composer-dialog" style="max-width:720px;">
       <div class="modal-header-sticky">
         <div class="modal-top-bar">
           <div class="modal-heading-group">
-            <h2 class="flow-title">↑ Import External CSV List</h2>
-            <div class="flow-company">Merge any founder, startup, or researcher CSV straight into Job Pilot</div>
+            <h2 class="flow-title">📄 Single-Document Import &amp; Export</h2>
+            <div class="flow-company">All emails, startup details, what it does, and person names in one unified document</div>
           </div>
           <button class="modal-close-circle" onclick="closeImportCsvModal()" title="Close">✕</button>
         </div>
+        <div class="tracker-filter-bar" style="margin-top:10px;">
+          <button type="button" class="filter-tab active" data-dochub="import" onclick="switchDocHubTab('import')">↑ Import Document</button>
+          <button type="button" class="filter-tab" data-dochub="export" onclick="switchDocHubTab('export')">↓ Download Single Document</button>
+        </div>
       </div>
-      <div class="modal-body-scrollable" style="padding:16px;">
-        <div style="display:flex;flex-direction:column;gap:10px;">
-          <select id="imp-dataset" class="styled-select">
-            <option value="founders">📬 Founder Contacts (columns: company, name, role, email, batch, website)</option>
-            <option value="ai_startups">🤖 AI Startups (columns: name, one_liner, website, batch, locations, is_hiring)</option>
-            <option value="researchers">🎓 AI Researchers (columns: name, institution, country, topic, email, how_to_apply)</option>
-          </select>
-          <input id="imp-file" type="file" accept=".csv,text/csv" onchange="handleImportCsvFile(event)" style="font-size:0.8rem;color:#cbd5e1;">
-          <textarea id="imp-csv-text" rows="7" class="search-input" style="resize:vertical;font-family:var(--font-mono);font-size:0.76rem;" placeholder="Paste CSV content here (header row required)..."></textarea>
-          <div style="display:flex;justify-content:flex-end;gap:8px;">
-            <button class="btn btn-ghost btn-sm" onclick="closeImportCsvModal()">Cancel</button>
-            <button class="btn btn-success btn-sm" onclick="submitImportCsv()">✅ Import &amp; Merge</button>
+
+      <div class="modal-body-scrollable" style="padding:14px 16px;">
+        <!-- TAB: IMPORT -->
+        <div id="dochub-pane-import" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="composer-context-box" style="margin-bottom:0;">
+            Supports <strong>.csv</strong>, <strong>.tsv</strong>, <strong>.json</strong>, <strong>.md</strong> (table or notes), and <strong>.txt</strong> key-value blocks — auto-detects <em>startup name, what it does, person's name, role, email, website, batch &amp; hiring status</em>.
+          </div>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+            <input id="imp-file" type="file" accept=".csv,.tsv,.json,.md,.txt,text/csv,text/plain,application/json,text/markdown" onchange="handleImportCsvFile(event)" style="font-size:0.8rem;color:#cbd5e1;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="insertSampleImportDoc()">Load Sample Template</button>
+          </div>
+
+          <textarea id="imp-csv-text" rows="7" class="search-input" style="resize:vertical;font-family:var(--font-mono);font-size:0.76rem;line-height:1.4;" placeholder="Paste CSV / TSV / JSON / Markdown table / notes here...&#10;Example CSV:&#10;startup_name,what_it_does,person_name,person_role,email,website,batch&#10;Acme Robotics,Edge vision for drones,Riya Sharma,CTO,riya@acmerobotics.ai,https://acmerobotics.ai,Seed"></textarea>
+
+          <div style="display:flex;flex-wrap:wrap;gap:14px;font-size:0.8rem;color:#e2e8f0;">
+            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+              <input id="imp-target-queue" type="checkbox" checked>
+              <span>Add to <strong>Daily Queue</strong> (DeepSeek drafts &amp; 4–5d follow-ups)</span>
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+              <input id="imp-target-dirs" type="checkbox" checked>
+              <span>Save to <strong>Directories</strong> (Founders &amp; Startups)</span>
+            </label>
+          </div>
+
+          <div id="imp-preview-area" class="doc-preview-box hidden"></div>
+
+          <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-ghost btn-sm" onclick="closeImportCsvModal()">Cancel</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="previewImportDocument()">🔎 Preview Parsed Rows</button>
+            <button type="button" class="btn btn-success btn-sm" onclick="submitImportDocument()">✅ Import Into Outreach</button>
+          </div>
+        </div>
+
+        <!-- TAB: EXPORT -->
+        <div id="dochub-pane-export" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+          <div class="composer-context-box" style="margin-bottom:0;">
+            Combines <strong>Daily Queue / Radar leads</strong>, <strong>YC Summer 2026</strong>, <strong>Founder Emails</strong>, <strong>AI Startups</strong>, and <strong>Research Labs</strong> into ONE deduplicated document — with every founder row enriched with <em>what the startup does</em>.
+          </div>
+
+          <label style="display:inline-flex;align-items:center;gap:7px;font-size:0.82rem;color:#e2e8f0;cursor:pointer;">
+            <input id="exp-only-email" type="checkbox" checked onchange="syncExportDocLinks()">
+            <span>Only include entries that have an <strong>email address</strong> (uncheck to include all 1,880+ startups too)</span>
+          </label>
+
+          <div class="doc-export-grid">
+            <a id="exp-link-csv" href="/api/outreach/export-document?format=csv&onlyWithEmail=true" class="kit-card doc-export-card">
+              <div class="kit-card-title">📊 Master Spreadsheet (.csv)</div>
+              <div class="kit-card-desc">Best for Excel / Google Sheets. Columns: startup, person, role, email, confidence, what it does, website, stage, links &amp; notes.</div>
+              <span class="kit-free-badge">Download CSV ↓</span>
+            </a>
+            <a id="exp-link-md" href="/api/outreach/export-document?format=md&onlyWithEmail=true" class="kit-card doc-export-card">
+              <div class="kit-card-title">📝 Markdown Document (.md)</div>
+              <div class="kit-card-desc">Clean single table document for Notion, Obsidian, VS Code, or GitHub.</div>
+              <span class="kit-free-badge">Download .md ↓</span>
+            </a>
+            <a id="exp-link-html" href="/api/outreach/export-document?format=html&onlyWithEmail=true" class="kit-card doc-export-card">
+              <div class="kit-card-title">🖨️ Printable Doc / PDF (.html)</div>
+              <div class="kit-card-desc">Formatted report with clickable emails &amp; Print / Save as PDF button. Opens in any browser, Word, or Google Docs.</div>
+              <span class="kit-free-badge">Download .html ↓</span>
+            </a>
+            <a id="exp-link-json" href="/api/outreach/export-document?format=json&onlyWithEmail=true" class="kit-card doc-export-card">
+              <div class="kit-card-title">🗂️ Full Backup (.json)</div>
+              <div class="kit-card-desc">Lossless structured archive — can be re-imported right back into Job Pilot anytime.</div>
+              <span class="kit-free-badge">Download .json ↓</span>
+            </a>
           </div>
         </div>
       </div>
@@ -922,6 +981,6 @@
   <!-- Toast Notification Container -->
   <div id="toast-container" class="toast-container"></div>
 
-  <script src="/app.js?v=20261221c"></script>
+  <script src="/app.js?v=20261221d"></script>
 </body>
 </html>
