@@ -43,6 +43,13 @@ import {
   updateOutreachContact,
   runOutreachPipeline,
 } from "./lib/outreach-store.mjs";
+import {
+  getDirectoriesPayload,
+  runDirectoriesTask,
+  buildCsvForDataset,
+  importCsvIntoDirectories,
+  sendItemToOutreachRadar,
+} from "./lib/directories-store.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -1437,6 +1444,101 @@ app.patch("/api/outreach/contacts/:id", (req, res) => {
     const updated = updateOutreachContact(req.params.id, req.body || {}, getPythonBin());
     if (!updated) return res.status(404).json({ error: "Contact not found" });
     res.json({ ok: true, ...updated });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// ═══════════════════════════════════════════
+// LIVE DIRECTORIES & OUTREACH KIT API (YC S26, AI Startups, Founders, AI Research)
+// ═══════════════════════════════════════════
+
+// 26. GET /api/directories — Returns all 4 live datasets & counts
+app.get("/api/directories", (_req, res) => {
+  try {
+    res.json(getDirectoriesPayload());
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 27. POST /api/directories/sync — Live sync / batch enrichment
+app.post("/api/directories/sync", async (req, res) => {
+  try {
+    const task = String(req.body?.task || "sync-all");
+    const limit = Math.min(80, Math.max(5, Number(req.body?.limit || 30)));
+    const data = await runDirectoriesTask({ task, limit, pythonBin: getPythonBin() });
+    res.json({ ok: true, ...data });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 28. POST /api/directories/enrich-company — Fetch real YC founders & public emails for one startup
+app.post("/api/directories/enrich-company", async (req, res) => {
+  try {
+    const { slug, name, website, batch } = req.body || {};
+    if (!slug && !website) return res.status(400).json({ error: "slug or website is required" });
+    const data = await runDirectoriesTask({
+      task: "enrich-company",
+      slug: String(slug || ""),
+      name: String(name || slug || ""),
+      website: String(website || ""),
+      batch: String(batch || ""),
+      pythonBin: getPythonBin(),
+    });
+    res.json({ ok: true, ...data });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 29. POST /api/directories/enrich-researcher — Lookup public faculty email & apply instructions
+app.post("/api/directories/enrich-researcher", async (req, res) => {
+  try {
+    const { researcherId } = req.body || {};
+    if (!researcherId) return res.status(400).json({ error: "researcherId is required" });
+    const data = await runDirectoriesTask({
+      task: "enrich-researcher",
+      researcherId: String(researcherId),
+      pythonBin: getPythonBin(),
+    });
+    res.json({ ok: true, ...data });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 30. POST /api/directories/to-radar — Push a founder/startup/researcher into the 20/day Outreach Radar
+app.post("/api/directories/to-radar", (req, res) => {
+  try {
+    const payload = sendItemToOutreachRadar(req.body || {}, getPythonBin());
+    res.json({ ok: true, ...payload });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// 31. GET /api/directories/export/:dataset.csv — Formula-safe CSV export
+app.get("/api/directories/export/:file", (req, res) => {
+  try {
+    const dataset = String(req.params.file || "").replace(/\.csv$/i, "").toLowerCase();
+    const { filename, csv } = buildCsvForDataset(dataset);
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.send(csv);
+  } catch (err) {
+    res.status(500).send("Export error: " + err.message);
+  }
+});
+
+// 32. POST /api/directories/import-csv — Merge any external CSV list into Directories
+app.post("/api/directories/import-csv", (req, res) => {
+  try {
+    const dataset = String(req.body?.dataset || "founders");
+    const csvText = String(req.body?.csvText || "");
+    const payload = importCsvIntoDirectories(dataset, csvText);
+    res.json({ ok: true, ...payload });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }

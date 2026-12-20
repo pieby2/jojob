@@ -5,6 +5,7 @@ Strictly NEVER generates AI cold-email bodies — only picks the single stronges
 
 import os
 import re
+import sys
 import json
 from typing import List, Optional
 from pydantic import BaseModel, Field
@@ -214,7 +215,7 @@ def qualify_signal(raw_signal: dict, db_client=None, dry_run: bool = False) -> d
         return qualify_signal_heuristic(raw_signal)
 
     if db_client is not None and not db_client.can_use_api("gemini", MONTHLY_LIMITS["gemini"]):
-        print("[llm_parser] Monthly Gemini cap reached; using heuristic qualification.")
+        print("[llm_parser] Monthly Gemini cap reached; using heuristic qualification.", file=sys.stderr)
         return qualify_signal_heuristic(raw_signal)
 
     user_content = (
@@ -246,5 +247,5 @@ def qualify_signal(raw_signal: dict, db_client=None, dry_run: bool = False) -> d
         parsed["contacts"] = (parsed.get("contacts") or [])[:3]
         return parsed
     except Exception as e:
-        print(f"[llm_parser] Gemini call failed ({e}); falling back to heuristic parser.")
+        print(f"[llm_parser] Gemini call failed ({e}); falling back to heuristic parser.", file=sys.stderr)
         return qualify_signal_heuristic(raw_signal)

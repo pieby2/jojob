@@ -64,6 +64,8 @@ document.addEventListener("DOMContentLoaded", () => {
   bootstrapApp();
   // 3. Load Outreach Radar leads & 20/day progress in background
   loadOutreachData();
+  // 4. Load Live Directories counts in background
+  loadDirectoriesData();
 });
 
 function loadFromLocalCache() {
@@ -167,6 +169,9 @@ function initNavigation() {
     } else if (viewName === "quotas") {
       if (!outreachConfigData) loadOutreachData();
       else renderOutreachQuotas();
+    } else if (viewName === "directories") {
+      if (!dirLoadedOnce) loadDirectoriesData();
+      else renderDirectories();
     }
   };
 
@@ -2816,5 +2821,484 @@ function renderOutreachQuotas() {
   if (rssEl) {
     rssEl.innerHTML = (cfg.rssFeeds || []).map((r) => `
       <div class="quota-code-row"><strong style="color:#a78bfa;">${escHtml(r.platform)}:</strong> ${escHtml(r.url)}</div>`).join("");
+  }
+}
+
+// =========================================================================
+// FREE LIVE DIRECTORIES & 5-CARD OUTREACH KIT
+// (YC Summer 2026, Founder Emails, AI Startups, AI Research Labs, CSV I/O)
+// =========================================================================
+
+let dirLoadedOnce = false;
+let dirData = { counts: {}, yc_s26: [], ai_startups: [], founder_contacts: [], researchers: [], last_synced: {} };
+let currentDirTab = "yc_s26";
+let dirHiringOnly = false;
+let dirBatchFilter = "all";
+let dirConfFilter = "all";
+let dirTopicFilter = "all";
+let dirPageLimit = 40;
+
+async function loadDirectoriesData() {
+  try {
+    const res = await fetchWithRetry("/api/directories", { timeoutMs: 20000 }, 1);
+    const data = await res.json();
+    applyDirectoriesPayload(data);
+  } catch (e) {
+    console.warn("Directories load notice:", e);
+  }
+}
+
+function applyDirectoriesPayload(data) {
+  if (!data) return;
+  dirLoadedOnce = true;
+  dirData = {
+    counts: data.counts || {},
+    yc_s26: Array.isArray(data.yc_s26) ? data.yc_s26 : [],
+    ai_startups: Array.isArray(data.ai_startups) ? data.ai_startups : [],
+    founder_contacts: Array.isArray(data.founder_contacts) ? data.founder_contacts : [],
+    researchers: Array.isArray(data.researchers) ? data.researchers : [],
+    last_synced: data.last_synced || {},
+  };
+
+  const c = dirData.counts;
+  const s26Emails = c.yc_s26_founder_emails ?? 0;
+  const s26Count = c.yc_s26_startups ?? dirData.yc_s26.length;
+  const fcCount = c.founder_contacts ?? dirData.founder_contacts.length;
+  const fcEmails = c.founder_emails ?? 0;
+  const aiCount = c.ai_startups ?? dirData.ai_startups.length;
+  const aiHiring = c.ai_startups_hiring ?? 0;
+  const resCount = c.researchers ?? dirData.researchers.length;
+  const resEmails = c.researchers_with_email ?? 0;
+
+  setElText("kit-yc-s26-emails", s26Emails.toLocaleString());
+  setElText("kit-yc-s26-startups", s26Count.toLocaleString());
+  setElText("kit-founder-contacts", fcCount.toLocaleString());
+  setElText("kit-founder-emails", fcEmails.toLocaleString());
+  setElText("kit-ai-startups", aiCount.toLocaleString());
+  setElText("kit-ai-hiring", aiHiring.toLocaleString());
+  setElText("kit-bundle-founders", fcCount.toLocaleString());
+  setElText("kit-bundle-startups", aiCount.toLocaleString());
+  setElText("kit-bundle-labs", resCount.toLocaleString());
+  setElText("kit-researchers", resCount.toLocaleString());
+  setElText("kit-researchers-email", resEmails.toLocaleString());
+  setElText("header-dir-badge", (aiCount + resCount).toLocaleString());
+
+  renderDirectories();
+}
+
+function setDirTab(tab) {
+  currentDirTab = tab;
+  dirPageLimit = 40;
+  document.querySelectorAll("[data-dirtab]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.dirtab === tab);
+  });
+  renderDirExtraFilters();
+  renderDirectories();
+}
+
+function resetDirPageAndRender() {
+  dirPageLimit = 40;
+  renderDirectories();
+}
+
+function toggleDirHiringOnly() {
+  dirHiringOnly = !dirHiringOnly;
+  renderDirExtraFilters();
+  resetDirPageAndRender();
+}
+
+function setDirBatchFilter(val) {
+  dirBatchFilter = val;
+  resetDirPageAndRender();
+}
+
+function setDirConfFilter(val) {
+  dirConfFilter = val;
+  renderDirExtraFilters();
+  resetDirPageAndRender();
+}
+
+function setDirTopicFilter(val) {
+  dirTopicFilter = val;
+  resetDirPageAndRender();
+}
+
+function renderDirExtraFilters() {
+  const wrap = document.getElementById("dir-extra-filters");
+  if (!wrap) return;
+
+  if (currentDirTab === "yc_s26") {
+    wrap.innerHTML = `
+      <button class="filter-pill ${dirHiringOnly ? "active" : ""}" onclick="toggleDirHiringOnly()">🔥 Hiring Only</button>
+      <button class="btn btn-outline btn-sm" onclick="syncDirectoriesTask('enrich-yc-s26', 25)">🔎 Enrich Next 25 S26 Founders</button>
+      <a href="/api/directories/export/yc_s26.csv" class="btn btn-ghost btn-sm">CSV ↓</a>`;
+  } else if (currentDirTab === "founders") {
+    wrap.innerHTML = `
+      ${["all", "verified", "scraped", "likely", "guessed", "missing"].map((cf) =>
+        `<button class="filter-pill ${dirConfFilter === cf ? "active" : ""}" onclick="setDirConfFilter('${cf}')">${cf === "all" ? "All Confidence" : cf.toUpperCase()}</button>`
+      ).join("")}
+      <button class="btn btn-outline btn-sm" onclick="syncDirectoriesTask('enrich-ai-founders', 25)">🔎 Enrich Next 25 AI Founders</button>
+      <a href="/api/directories/export/founders.csv" class="btn btn-ghost btn-sm">CSV ↓</a>`;
+  } else if (currentDirTab === "ai_startups") {
+    const batches = [...new Set(dirData.ai_startups.map((s) => s.batch).filter(Boolean))].slice(0, 14);
+    wrap.innerHTML = `
+      <button class="filter-pill ${dirHiringOnly ? "active" : ""}" onclick="toggleDirHiringOnly()">🔥 Hiring Only</button>
+      <select class="ranking-dropdown" onchange="setDirBatchFilter(this.value)" style="max-width:190px;">
+        <option value="all" ${dirBatchFilter === "all" ? "selected" : ""}>All Batches</option>
+        ${batches.map((b) => `<option value="${escHtml(b)}" ${dirBatchFilter === b ? "selected" : ""}>${escHtml(b)}</option>`).join("")}
+      </select>
+      <a href="/api/directories/export/ai_startups.csv" class="btn btn-ghost btn-sm">CSV ↓</a>`;
+  } else if (currentDirTab === "researchers") {
+    const topics = [...new Set(dirData.researchers.map((r) => r.topic).filter(Boolean))];
+    wrap.innerHTML = `
+      <select class="ranking-dropdown" onchange="setDirTopicFilter(this.value)" style="max-width:230px;">
+        <option value="all" ${dirTopicFilter === "all" ? "selected" : ""}>All AI Research Topics</option>
+        ${topics.map((t) => `<option value="${escHtml(t)}" ${dirTopicFilter === t ? "selected" : ""}>${escHtml(t)}</option>`).join("")}
+      </select>
+      <button class="btn btn-outline btn-sm" onclick="syncDirectoriesTask('sync-research', 100)">↻ Refresh OpenAlex Labs</button>
+      <a href="/api/directories/export/researchers.csv" class="btn btn-ghost btn-sm">CSV ↓</a>`;
+  }
+}
+
+function renderDirectories() {
+  const listEl = document.getElementById("dir-results-list");
+  const metaEl = document.getElementById("dir-results-meta");
+  const moreEl = document.getElementById("dir-load-more-wrap");
+  if (!listEl) return;
+
+  renderDirExtraFilters();
+  const q = (document.getElementById("dir-search-input")?.value || "").trim().toLowerCase();
+
+  let items = [];
+  if (currentDirTab === "yc_s26") {
+    items = dirData.yc_s26.filter((s) => {
+      if (dirHiringOnly && !s.is_hiring) return false;
+      if (q) {
+        const blob = `${s.name} ${s.one_liner} ${s.long_description} ${s.locations} ${(s.tags || []).join(" ")} ${s.domain}`.toLowerCase();
+        if (!blob.includes(q)) return false;
+      }
+      return true;
+    });
+  } else if (currentDirTab === "founders") {
+    items = dirData.founder_contacts.filter((c) => {
+      if (dirConfFilter !== "all" && (c.confidence || "missing") !== dirConfFilter) return false;
+      if (q) {
+        const blob = `${c.company_name} ${c.name} ${c.role} ${c.email || ""} ${c.batch} ${c.one_liner}`.toLowerCase();
+        if (!blob.includes(q)) return false;
+      }
+      return true;
+    });
+  } else if (currentDirTab === "ai_startups") {
+    items = dirData.ai_startups.filter((s) => {
+      if (dirHiringOnly && !s.is_hiring) return false;
+      if (dirBatchFilter !== "all" && s.batch !== dirBatchFilter) return false;
+      if (q) {
+        const blob = `${s.name} ${s.batch} ${s.one_liner} ${s.long_description} ${s.locations} ${s.industry} ${(s.tags || []).join(" ")} ${s.domain}`.toLowerCase();
+        if (!blob.includes(q)) return false;
+      }
+      return true;
+    });
+  } else if (currentDirTab === "researchers") {
+    items = dirData.researchers.filter((r) => {
+      if (dirTopicFilter !== "all" && r.topic !== dirTopicFilter) return false;
+      if (q) {
+        const blob = `${r.name} ${r.institution} ${r.country} ${r.topic} ${r.recent_paper} ${r.email || ""} ${r.how_to_apply}`.toLowerCase();
+        if (!blob.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  const shown = items.slice(0, dirPageLimit);
+  if (metaEl) {
+    const syncIso = dirData.last_synced?.[currentDirTab === "founders" ? "founder_contacts" : currentDirTab];
+    metaEl.innerHTML = `<span>Showing <strong>${shown.length}</strong> of <strong>${items.length.toLocaleString()}</strong> results</span><span>${syncIso ? `Updated ${formatRelativeTime(syncIso)}` : "Tap Refresh Live Data to sync"}</span>`;
+  }
+
+  if (items.length === 0) {
+    listEl.innerHTML = `<div class="empty-state" style="grid-column:1 / -1;"><div class="empty-icon">📚</div><p>No items match your filters yet. Try clearing search or tapping <strong>↻ Refresh Live Data</strong>.</p></div>`;
+    if (moreEl) moreEl.innerHTML = "";
+    return;
+  }
+
+  if (currentDirTab === "yc_s26" || currentDirTab === "ai_startups") {
+    const foundersBySlug = new Map();
+    for (const fc of dirData.founder_contacts) {
+      if (!fc.company_slug) continue;
+      if (!foundersBySlug.has(fc.company_slug)) foundersBySlug.set(fc.company_slug, []);
+      foundersBySlug.get(fc.company_slug).push(fc);
+    }
+
+    listEl.innerHTML = shown.map((s) => {
+      const fList = foundersBySlug.get(s.slug) || [];
+      const foundersHtml = fList.length
+        ? fList.slice(0, 3).map((fc) => {
+            const conf = (fc.confidence || "missing").toLowerCase();
+            const sub = encodeURIComponent(`AI / ML Engineer — ${s.name}`);
+            const gmailUrl = fc.email ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(fc.email)}&su=${sub}` : "";
+            return `
+              <div style="font-size:0.75rem;color:#e2e8f0;display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:4px 0;border-top:1px solid rgba(255,255,255,0.05);">
+                <strong>${escHtml(fc.name)}</strong> <span style="color:var(--text-muted);">(${escHtml(fc.role)})</span>
+                ${fc.email ? `<span style="font-family:var(--font-mono);color:#38bdf8;">${escHtml(fc.email)}</span><button class="btn-copy-chip" onclick="copyDirect('${escHtml(fc.email)}', this)">Copy</button>` : `<span style="color:var(--text-muted);">no public email</span>`}
+                <span class="conf-badge conf-${escHtml(conf)}">${escHtml(conf)}</span>
+                ${gmailUrl ? `<a href="${gmailUrl}" target="_blank" rel="noopener" class="kit-link-btn">Gmail ↗</a>` : ""}
+              </div>`;
+          }).join("")
+        : "";
+
+      return `
+        <article class="dir-card">
+          <div class="dir-card-head">
+            <div>
+              <div class="dir-card-title">
+                <span>${escHtml(s.name)}</span>
+                ${s.batch ? `<span class="tag-badge badge-portal">${escHtml(s.batch)}</span>` : ""}
+                ${s.is_hiring ? `<span class="tag-badge badge-direct-ats">Hiring</span>` : ""}
+              </div>
+              <div class="dir-card-sub">${escHtml(s.locations || "Global / Remote")}${s.team_size ? ` · Team ${s.team_size}` : ""}${s.domain ? ` · ${escHtml(s.domain)}` : ""}</div>
+            </div>
+          </div>
+          <div class="dir-card-desc">${escHtml(s.one_liner || s.long_description || "")}</div>
+          ${foundersHtml ? `<div>${foundersHtml}</div>` : ""}
+          <div class="dir-card-actions">
+            <button class="btn btn-primary btn-sm" onclick="enrichSingleDirCompany('${escHtml(s.slug)}')">🔎 ${fList.length ? "Re-scan" : "Find"} Founders &amp; Email</button>
+            <button class="btn btn-success btn-sm" onclick="sendStartupToRadar('${escHtml(s.slug)}')">+ Send to Radar</button>
+            ${s.website ? `<a href="${escHtml(s.website)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Website ↗</a>` : ""}
+            ${s.yc_url ? `<a href="${escHtml(s.yc_url)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">YC ↗</a>` : ""}
+          </div>
+        </article>`;
+    }).join("");
+  } else if (currentDirTab === "founders") {
+    listEl.innerHTML = shown.map((c) => {
+      const conf = (c.confidence || "missing").toLowerCase();
+      const sub = encodeURIComponent(`AI / ML Engineer — ${c.company_name}`);
+      const gmailUrl = c.email
+        ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(c.email)}&su=${sub}`
+        : `https://mail.google.com/mail/?view=cm&fs=1&su=${sub}`;
+      const confTip = conf === "guessed" ? 'title="MX-verified guess — paste & hover in Gmail Compose to check profile photo"' : "";
+      return `
+        <article class="dir-card">
+          <div class="dir-card-head">
+            <div>
+              <div class="dir-card-title">
+                <span>${escHtml(c.name)}</span>
+                <span class="conf-badge conf-${escHtml(conf)}" ${confTip}>${escHtml(conf)}</span>
+                ${c.batch ? `<span class="tag-badge badge-portal">${escHtml(c.batch)}</span>` : ""}
+              </div>
+              <div class="dir-card-sub">${escHtml(c.role || "Founder")} @ <strong style="color:#e2e8f0;">${escHtml(c.company_name)}</strong>${c.is_hiring ? " · 🔥 Hiring" : ""}</div>
+            </div>
+          </div>
+          <div class="outreach-contact-email-line">
+            <span>${c.email ? escHtml(c.email) : "No public email found yet"}</span>
+            ${c.email ? `<button class="btn-copy-chip" onclick="copyDirect('${escHtml(c.email)}', this)">📋 Copy</button>` : ""}
+            ${c.email_source && c.email_source !== "none" ? `<span style="color:var(--text-muted);">(${escHtml(c.email_source)})</span>` : ""}
+          </div>
+          ${c.matched_proof_hook ? `<div class="outreach-hook-banner"><strong>Hook:</strong> ${escHtml(c.matched_proof_hook)}</div>` : ""}
+          <div class="dir-card-actions">
+            <a href="${gmailUrl}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">✉️ Compose in Gmail</a>
+            <button class="btn btn-success btn-sm" onclick="sendFounderToRadar('${escHtml(c.id)}')">+ Send to Radar</button>
+            ${c.linkedin_url ? `<a href="${escHtml(c.linkedin_url)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">LinkedIn ↗</a>` : ""}
+            ${c.twitter_url ? `<a href="${escHtml(c.twitter_url)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">𝕏 ↗</a>` : ""}
+          </div>
+        </article>`;
+    }).join("");
+  } else if (currentDirTab === "researchers") {
+    listEl.innerHTML = shown.map((r) => {
+      const conf = (r.confidence || "missing").toLowerCase();
+      const sub = encodeURIComponent(`Prospective Research Intern / RA — ${r.topic || "AI"}`);
+      const gmailUrl = r.email
+        ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(r.email)}&su=${sub}`
+        : `https://mail.google.com/mail/?view=cm&fs=1&su=${sub}`;
+      return `
+        <article class="dir-card">
+          <div class="dir-card-head">
+            <div>
+              <div class="dir-card-title">
+                <span>${escHtml(r.name)}</span>
+                <span class="tag-badge badge-role">${escHtml(r.country || "Global")}</span>
+                <span class="tag-badge badge-portal">${escHtml(r.topic)}</span>
+              </div>
+              <div class="dir-card-sub">🏛️ ${escHtml(r.institution)}${r.citations ? ` · ${r.citations.toLocaleString()} cites` : ""}</div>
+            </div>
+          </div>
+          <div class="dir-card-desc"><strong>Recent (${r.paper_year || 2026}):</strong> ${escHtml(r.recent_paper || "")}</div>
+          <div class="outreach-contact-email-line">
+            <span>${r.email ? escHtml(r.email) : "Public email not scraped yet"}</span>
+            ${r.email ? `<button class="btn-copy-chip" onclick="copyDirect('${escHtml(r.email)}', this)">📋 Copy</button>` : ""}
+            <span class="conf-badge conf-${escHtml(conf)}">${escHtml(conf)}</span>
+          </div>
+          <div class="dir-apply-box"><strong>How to Apply:</strong> ${escHtml(r.how_to_apply || "")}</div>
+          <div class="dir-card-actions">
+            <button class="btn btn-outline btn-sm" onclick="enrichSingleResearcher('${escHtml(r.id)}')">🔎 Find Email &amp; Lab Rules</button>
+            <a href="${gmailUrl}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">✉️ Gmail</a>
+            <button class="btn btn-success btn-sm" onclick="sendResearcherToRadar('${escHtml(r.id)}')">+ Radar</button>
+            ${r.lab_url ? `<a href="${escHtml(r.lab_url)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Lab / Apply ↗</a>` : ""}
+            ${r.paper_url ? `<a href="${escHtml(r.paper_url)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Paper ↗</a>` : ""}
+          </div>
+        </article>`;
+    }).join("");
+  }
+
+  if (moreEl) {
+    moreEl.innerHTML = items.length > dirPageLimit
+      ? `<button class="btn btn-outline btn-sm" onclick="dirPageLimit += 40; renderDirectories();">Load 40 more (${items.length - dirPageLimit} remaining)</button>`
+      : "";
+  }
+}
+
+async function syncDirectoriesTask(task, limit = 30) {
+  showLoading(`Running live directory task: ${task}...`);
+  try {
+    const res = await fetchWithRetry("/api/directories/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ task, limit }),
+      timeoutMs: 95000,
+    }, 0);
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || "Sync failed");
+    applyDirectoriesPayload(data);
+    showToast(`✅ Directories updated (${data.counts?.ai_startups || 0} AI startups, ${data.counts?.founder_contacts || 0} founder contacts)`);
+  } catch (e) {
+    alert("Directory sync notice: " + e.message);
+  } finally {
+    hideLoading();
+  }
+}
+
+async function enrichSingleDirCompany(slug) {
+  const comp = dirData.yc_s26.find((x) => x.slug === slug) || dirData.ai_startups.find((x) => x.slug === slug);
+  if (!comp) return;
+  showLoading(`Fetching real YC founders & public emails for ${comp.name}...`);
+  try {
+    const res = await fetchWithRetry("/api/directories/enrich-company", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ slug: comp.slug, name: comp.name, website: comp.website, batch: comp.batch }),
+      timeoutMs: 30000,
+    }, 0);
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || "Enrich failed");
+    applyDirectoriesPayload(data);
+    const n = (data.result?.contacts || []).length;
+    showToast(`✅ Found ${n} founder contact(s) for ${comp.name}`);
+  } catch (e) {
+    alert("Enrich notice: " + e.message);
+  } finally {
+    hideLoading();
+  }
+}
+
+async function enrichSingleResearcher(researcherId) {
+  showLoading("Checking public faculty/lab page for email & prospective-student instructions...");
+  try {
+    const res = await fetchWithRetry("/api/directories/enrich-researcher", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ researcherId }),
+      timeoutMs: 25000,
+    }, 0);
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || "Lookup failed");
+    applyDirectoriesPayload(data);
+    const rec = data.result?.researcher;
+    showToast(rec?.email ? `✅ Found public email: ${rec.email}` : "ℹ️ Set SERPER_API_KEY for automated lab-page email lookup, or click Lab / Apply ↗");
+  } catch (e) {
+    alert("Researcher lookup notice: " + e.message);
+  } finally {
+    hideLoading();
+  }
+}
+
+async function _pushToRadar(payload, label) {
+  try {
+    const res = await fetchWithRetry("/api/directories/to-radar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      timeoutMs: 12000,
+    }, 1);
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || "Failed to add to radar");
+    applyOutreachPayload(data);
+    showToast(`📡 Added ${label} to Outreach Radar!`);
+  } catch (e) {
+    alert("Could not add to radar: " + e.message);
+  }
+}
+
+function sendStartupToRadar(slug) {
+  const s = dirData.yc_s26.find((x) => x.slug === slug) || dirData.ai_startups.find((x) => x.slug === slug);
+  if (!s) return;
+  const fc = dirData.founder_contacts.find((c) => c.company_slug === slug);
+  _pushToRadar({
+    company_name: s.name,
+    domain: s.domain,
+    one_liner: s.one_liner,
+    yc_url: s.yc_url,
+    website: s.website,
+    matched_proof_hook: s.matched_proof_hook,
+    contact_name: fc?.name || `${s.name} Founder`,
+    role: fc?.role || "Founder",
+    email: fc?.email || "",
+    email_source: fc?.email_source || "none",
+    confidence: fc?.confidence || "missing",
+  }, s.name);
+}
+
+function sendFounderToRadar(contactId) {
+  const c = dirData.founder_contacts.find((x) => x.id === contactId);
+  if (!c) return;
+  _pushToRadar(c, c.name);
+}
+
+function sendResearcherToRadar(researcherId) {
+  const r = dirData.researchers.find((x) => x.id === researcherId);
+  if (!r) return;
+  _pushToRadar(r, r.name);
+}
+
+function openImportCsvModal() {
+  document.getElementById("import-csv-modal")?.classList.remove("hidden");
+}
+
+function closeImportCsvModal() {
+  document.getElementById("import-csv-modal")?.classList.add("hidden");
+}
+
+function handleImportCsvFile(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const ta = document.getElementById("imp-csv-text");
+    if (ta) ta.value = String(reader.result || "");
+  };
+  reader.readAsText(file);
+}
+
+async function submitImportCsv() {
+  const dataset = document.getElementById("imp-dataset")?.value || "founders";
+  const csvText = document.getElementById("imp-csv-text")?.value?.trim();
+  if (!csvText) {
+    alert("Please paste CSV text or pick a .csv file first.");
+    return;
+  }
+  try {
+    const res = await fetchWithRetry("/api/directories/import-csv", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dataset, csvText }),
+      timeoutMs: 20000,
+    }, 0);
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || "Import failed");
+    applyDirectoriesPayload(data);
+    closeImportCsvModal();
+    const ta = document.getElementById("imp-csv-text");
+    if (ta) ta.value = "";
+    showToast(`✅ Imported ${data.imported} row(s) into ${dataset}!`);
+  } catch (e) {
+    alert("Import error: " + e.message);
   }
 }

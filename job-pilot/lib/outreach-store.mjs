@@ -29,7 +29,7 @@ export const OUTREACH_CONFIG = {
   ],
   rssFeeds: [
     { platform: "Inc42", url: "https://inc42.com/buzz/feed/" },
-    { platform: "Entrackr", url: "https://entrackr.com/feed/" },
+    { platform: "Entrackr", url: "https://entrackr.com/rss" },
     { platform: "YourStory", url: "https://yourstory.com/feed" },
     { platform: "TechCrunch Startups", url: "https://techcrunch.com/category/startups/feed/" },
   ],
@@ -321,7 +321,19 @@ export function runOutreachPipeline({ source = "all", dryRun = false, pythonBin 
         return reject(new Error(stderr || `Outreach pipeline exited with code ${code}`));
       }
       try {
-        const result = JSON.parse(stdout);
+        let result;
+        const trimmed = stdout.trim();
+        try {
+          result = JSON.parse(trimmed);
+        } catch {
+          // Guard against stray library output before the JSON payload
+          const start = trimmed.indexOf("{");
+          const end = trimmed.lastIndexOf("}");
+          if (start === -1 || end <= start) {
+            throw new Error(`No JSON object found in stdout (${trimmed.slice(0, 120)})`);
+          }
+          result = JSON.parse(trimmed.slice(start, end + 1));
+        }
         const state = loadOutreachState(pythonBin);
         resolve({ result, ...buildOutreachPayload(state) });
       } catch (e) {

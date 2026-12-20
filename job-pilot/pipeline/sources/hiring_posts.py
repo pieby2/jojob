@@ -4,6 +4,7 @@ Never scrapes LinkedIn directly with personal cookies/sessions.
 """
 
 import os
+import sys
 from datetime import datetime, timezone
 import requests
 
@@ -46,7 +47,7 @@ def normalize_serper_results(payload: dict, now: datetime = None) -> list:
 def fetch_hiring_posts(db_client=None, timeout: int = 12) -> list:
     api_key = os.environ.get("SERPER_API_KEY", "").strip()
     if not api_key:
-        print("[hiring_posts] SERPER_API_KEY not set; skipping live Serper queries.")
+        print("[hiring_posts] SERPER_API_KEY not set; skipping live Serper queries.", file=sys.stderr)
         return []
 
     all_posts = []
@@ -54,7 +55,7 @@ def fetch_hiring_posts(db_client=None, timeout: int = 12) -> list:
 
     for query in SERPER_QUERIES:
         if db_client is not None and not db_client.can_use_api("serper", MONTHLY_LIMITS["serper"]):
-            print("[hiring_posts] Monthly Serper quota reached; stopping.")
+            print("[hiring_posts] Monthly Serper quota reached; stopping.", file=sys.stderr)
             break
 
         try:
@@ -67,7 +68,7 @@ def fetch_hiring_posts(db_client=None, timeout: int = 12) -> list:
             if db_client is not None:
                 db_client.increment_api_usage("serper", MONTHLY_LIMITS["serper"])
             if resp.status_code == 429 or resp.status_code >= 400:
-                print(f"[hiring_posts] Serper HTTP {resp.status_code}; skipping query.")
+                print(f"[hiring_posts] Serper HTTP {resp.status_code}; skipping query.", file=sys.stderr)
                 continue
 
             for post in normalize_serper_results(resp.json()):
@@ -75,6 +76,6 @@ def fetch_hiring_posts(db_client=None, timeout: int = 12) -> list:
                     seen_urls.add(post["source_url"])
                     all_posts.append(post)
         except Exception as e:
-            print(f"[hiring_posts] Serper request error: {e}")
+            print(f"[hiring_posts] Serper request error: {e}", file=sys.stderr)
 
     return all_posts

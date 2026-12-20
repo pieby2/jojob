@@ -103,7 +103,7 @@ SERPER_QUERIES = [
 
 RSS_FEEDS = [
     ("inc42", "https://inc42.com/buzz/feed/"),
-    ("entrackr", "https://entrackr.com/feed/"),
+    ("entrackr", "https://entrackr.com/rss"),
     ("yourstory", "https://yourstory.com/feed"),
     ("techcrunch", "https://techcrunch.com/category/startups/feed/"),
 ]

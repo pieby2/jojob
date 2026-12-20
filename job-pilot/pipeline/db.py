@@ -5,6 +5,7 @@ and optionally mirrors to Supabase when SUPABASE_URL & SUPABASE_SERVICE_ROLE_KEY
 """
 
 import os
+import sys
 import json
 import uuid
 from datetime import datetime, timezone, timedelta
@@ -258,4 +259,4 @@ class OutreachDB:
                         timeout=6,
                     )
         except Exception as e:
-            print(f"[db] Supabase mirror warning: {e}")
+            print(f"[db] Supabase mirror warning: {e}", file=sys.stderr)

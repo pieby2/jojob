@@ -9,6 +9,7 @@ import os
 import sys
 import json
 import argparse
+from contextlib import redirect_stdout
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
@@ -126,10 +127,12 @@ def main():
     parser.add_argument("--json", action="store_true", help="Emit JSON output only")
     args = parser.parse_args()
 
-    summary = run_pipeline(source=args.source, dry_run=args.dry_run)
     if args.json:
+        with redirect_stdout(sys.stderr):
+            summary = run_pipeline(source=args.source, dry_run=args.dry_run)
         print(json.dumps(summary, indent=2))
     else:
+        summary = run_pipeline(source=args.source, dry_run=args.dry_run)
         print(f"Outreach Radar ({'DRY-RUN' if args.dry_run else 'LIVE'} | source={args.source})")
         print(f"Raw signals: {summary['raw_count']} | Qualified (>=7): {summary['qualified_count']} | Rejected (<7): {summary['skipped_low_score']} | Deduped: {summary['deduped']}")
         for idx, lead in enumerate(summary["leads"], 1):

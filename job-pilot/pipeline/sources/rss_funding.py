@@ -4,6 +4,7 @@ Uses feedparser when installed, with standard-library ElementTree fallback.
 """
 
 import re
+import sys
 import time
 import calendar
 import xml.etree.ElementTree as ET
@@ -152,5 +153,5 @@ def fetch_funding_signals(max_age_hours: int = 48, timeout: int = 12):
                     seen_urls.add(sig["source_url"])
                     all_signals.append(sig)
         except Exception as e:
-            print(f"[rss_funding] Warning fetching {platform} ({url}): {e}")
+            print(f"[rss_funding] Warning fetching {platform} ({url}): {e}", file=sys.stderr)
     return all_signals
