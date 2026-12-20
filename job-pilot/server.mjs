@@ -26,7 +26,16 @@ import {
   generateInterviewPrep,
   generateColdOutreach,
   answerFormQuestions,
+  draftOutreachEmail,
 } from "./lib/deepseek.mjs";
+
+import {
+  getPublicEmailStatus,
+  buildGmailComposeUrl,
+  buildMailtoUrl,
+  sendEmailDirect,
+  isValidEmail,
+} from "./lib/email-sender.mjs";
 
 import { autofillJobApplication } from "./lib/form-autofiller.mjs";
 import {
@@ -40,7 +49,11 @@ import {
   loadOutreachState,
   buildOutreachPayload,
   quickAddOutreachLead,
+  findOutreachContactContext,
   updateOutreachContact,
+  saveOutreachDraft,
+  recordOutreachEmailSent,
+  snoozeOutreachFollowup,
   runOutreachPipeline,
 } from "./lib/outreach-store.mjs";
 import {
@@ -49,6 +62,7 @@ import {
   buildCsvForDataset,
   importCsvIntoDirectories,
   sendItemToOutreachRadar,
+  ensureOutreachContactForDirectoryItem,
 } from "./lib/directories-store.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -1401,13 +1415,283 @@ app.delete("/api/projects/:id", (req, res) => {
 // OUTREACH RADAR API (<24h Hiring Posts + Seed Funding + 20/Day Tracker)
 // ═══════════════════════════════════════════
 
-// 22. GET /api/outreach — Leads, contacts, 20/day IST progress, quotas, and config
+// 22. GET /api/outreach — Leads, contacts, 20/day IST progress, follow-up queue, quotas, config, and email status
 app.get("/api/outreach", (_req, res) => {
   try {
     const state = loadOutreachState(getPythonBin());
-    res.json(buildOutreachPayload(state));
+    res.json({ ...buildOutreachPayload(state), emailStatus: getPublicEmailStatus() });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// 22b. GET /api/outreach/email-status — Check DeepSeek & optional Gmail/custom SMTP readiness (no secrets exposed)
+app.get("/api/outreach/email-status", (_req, res) => {
+  res.json(getPublicEmailStatus());
+});
+
+// 22c. POST /api/outreach/draft-email — Draft company-tailored cold outreach email via inbuilt DeepSeek API
+app.post("/api/outreach/draft-email", async (req, res) => {
+  try {
+    const pyBin = getPythonBin();
+    const { contactId, item, forceRegenerate = false, customEmail, delayDays = 5 } = req.body || {};
+
+    let resolvedContactId = contactId ? String(contactId) : null;
+    if (!resolvedContactId && item && typeof item === "object") {
+      const ensured = ensureOutreachContactForDirectoryItem(item, pyBin);
+      resolvedContactId = ensured.contact.id;
+    }
+    if (!resolvedContactId) {
+      return res.status(400).json({ error: "contactId or directory item is required." });
+    }
+
+    const ctx = findOutreachContactContext(resolvedContactId, pyBin);
+    if (!ctx) return res.status(404).json({ error: "Contact not found." });
+
+    const { contact, company, signal } = ctx;
+    const recipient = String(customEmail ?? contact.email ?? "").trim();
+
+    let draft;
+    if (!forceRegenerate && contact.draft_subject && contact.draft_body) {
+      draft = {
+        subject: contact.draft_subject,
+        body: contact.draft_body,
+        model: contact.draft_model || "deepseek-chat",
+        isFollowUp: false,
+        cached: true,
+      };
+    } else {
+      draft = await draftOutreachEmail({
+        companyName: company.name || "Startup",
+        domain: company.domain || "",
+        companySummary: company.one_line_summary || signal.raw_snippet || signal.title || "",
+        roleMentioned: signal.role_mentioned || contact.role || "AI / ML Engineer",
+        contactName: contact.name || "",
+        contactRole: contact.role || "",
+        matchedProofHook: signal.matched_proof_hook || "",
+        howToApply: signal.how_to_apply || "",
+        recentPaper: signal.recent_paper || "",
+        signalType: signal.signal_type || "",
+        cvText: loadCV(),
+        isFollowUp: false,
+      });
+    }
+
+    const saved = saveOutreachDraft(
+      resolvedContactId,
+      {
+        subject: draft.subject,
+        body: draft.body,
+        model: draft.model,
+        isFollowUp: false,
+        delayDays,
+        email: recipient || undefined,
+      },
+      pyBin
+    );
+
+    res.json({
+      ok: true,
+      draft,
+      contact: saved.contact,
+      company: saved.company,
+      signal: saved.signal,
+      gmailComposeUrl: buildGmailComposeUrl({ to: saved.contact.email || recipient, subject: draft.subject, body: draft.body }),
+      mailtoUrl: buildMailtoUrl({ to: saved.contact.email || recipient, subject: draft.subject, body: draft.body }),
+      emailStatus: getPublicEmailStatus(),
+      leads: saved.leads,
+      followupQueue: saved.followupQueue,
+      stats: saved.stats,
+      apiUsage: saved.apiUsage,
+      config: saved.config,
+    });
+  } catch (err) {
+    console.error("[outreach/draft-email] Error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 22d. POST /api/outreach/draft-followup — Draft polite 4–5 day update/check-in email via DeepSeek API
+app.post("/api/outreach/draft-followup", async (req, res) => {
+  try {
+    const pyBin = getPythonBin();
+    const { contactId, delayDays, forceRegenerate = false } = req.body || {};
+    if (!contactId) return res.status(400).json({ error: "contactId is required." });
+
+    const ctx = findOutreachContactContext(String(contactId), pyBin);
+    if (!ctx) return res.status(404).json({ error: "Contact not found." });
+
+    const { contact, company, signal } = ctx;
+    const sentMs = contact.emailed_at ? new Date(contact.emailed_at).getTime() : Date.now();
+    const daysSince = Math.max(1, Math.round((Date.now() - sentMs) / (24 * 60 * 60 * 1000)) || Number(contact.followup_delay_days || delayDays || 5));
+
+    let draft;
+    if (!forceRegenerate && contact.followup_subject && contact.followup_body) {
+      draft = {
+        subject: contact.followup_subject,
+        body: contact.followup_body,
+        model: contact.followup_model || "deepseek-chat",
+        isFollowUp: true,
+        cached: true,
+      };
+    } else {
+      draft = await draftOutreachEmail({
+        companyName: company.name || "Startup",
+        domain: company.domain || "",
+        companySummary: company.one_line_summary || signal.raw_snippet || signal.title || "",
+        roleMentioned: signal.role_mentioned || contact.role || "AI / ML Engineer",
+        contactName: contact.name || "",
+        contactRole: contact.role || "",
+        matchedProofHook: signal.matched_proof_hook || "",
+        howToApply: signal.how_to_apply || "",
+        recentPaper: signal.recent_paper || "",
+        signalType: signal.signal_type || "",
+        cvText: loadCV(),
+        isFollowUp: true,
+        previousSubject: contact.initial_subject || contact.draft_subject || `${signal.role_mentioned || "AI / ML Engineer"} — ${company.name}`,
+        previousBody: contact.initial_body || contact.draft_body || "",
+        daysSince,
+      });
+    }
+
+    const saved = saveOutreachDraft(
+      String(contactId),
+      {
+        subject: draft.subject,
+        body: draft.body,
+        model: draft.model,
+        isFollowUp: true,
+        delayDays: delayDays ?? contact.followup_delay_days ?? 5,
+      },
+      pyBin
+    );
+
+    res.json({
+      ok: true,
+      draft,
+      contact: saved.contact,
+      company: saved.company,
+      signal: saved.signal,
+      gmailComposeUrl: buildGmailComposeUrl({ to: saved.contact.email || "", subject: draft.subject, body: draft.body }),
+      mailtoUrl: buildMailtoUrl({ to: saved.contact.email || "", subject: draft.subject, body: draft.body }),
+      emailStatus: getPublicEmailStatus(),
+      leads: saved.leads,
+      followupQueue: saved.followupQueue,
+      stats: saved.stats,
+      apiUsage: saved.apiUsage,
+      config: saved.config,
+    });
+  } catch (err) {
+    console.error("[outreach/draft-followup] Error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 22e. POST /api/outreach/send-email — Dispatch via Gmail/custom SMTP OR mark sent via Gmail Web / mailto + schedule 4-5d follow-up
+app.post("/api/outreach/send-email", async (req, res) => {
+  try {
+    const pyBin = getPythonBin();
+    const {
+      contactId,
+      to = "",
+      subject = "",
+      body = "",
+      mode = "direct",
+      isFollowUp = false,
+      delayDays = 5,
+    } = req.body || {};
+
+    if (!contactId) return res.status(400).json({ error: "contactId is required." });
+
+    const cleanTo = String(to || "").trim();
+    const cleanSubject = String(subject || "").trim();
+    const cleanBody = String(body || "").trim();
+    const gmailComposeUrl = buildGmailComposeUrl({ to: cleanTo, subject: cleanSubject, body: cleanBody });
+    const mailtoUrl = buildMailtoUrl({ to: cleanTo, subject: cleanSubject, body: cleanBody });
+
+    if (mode === "direct") {
+      if (!isValidEmail(cleanTo)) {
+        return res.status(400).json({ error: "Please enter a valid recipient email address before sending." });
+      }
+      const dispatch = await sendEmailDirect({ to: cleanTo, subject: cleanSubject, body: cleanBody });
+      if (!dispatch.sent) {
+        return res.json({
+          ok: true,
+          sentDirect: false,
+          smtpConfigured: false,
+          message: dispatch.message,
+          gmailComposeUrl,
+          mailtoUrl,
+          emailStatus: getPublicEmailStatus(),
+        });
+      }
+
+      const saved = recordOutreachEmailSent(
+        String(contactId),
+        {
+          to: cleanTo,
+          subject: cleanSubject,
+          body: cleanBody,
+          sendMethod: dispatch.provider || "smtp",
+          isFollowUp: Boolean(isFollowUp),
+          delayDays,
+        },
+        pyBin
+      );
+      if (!saved) return res.status(404).json({ error: "Contact not found." });
+
+      return res.json({
+        ok: true,
+        sentDirect: true,
+        smtpConfigured: true,
+        messageId: dispatch.messageId,
+        gmailComposeUrl,
+        mailtoUrl,
+        emailStatus: getPublicEmailStatus(),
+        ...saved,
+      });
+    }
+
+    // Non-SMTP mode: gmail_web / mailto / manual — record sent & schedule 4-5 day follow-up
+    const saved = recordOutreachEmailSent(
+      String(contactId),
+      {
+        to: cleanTo,
+        subject: cleanSubject,
+        body: cleanBody,
+        sendMethod: ["gmail_web", "mailto", "manual"].includes(mode) ? mode : "gmail_web",
+        isFollowUp: Boolean(isFollowUp),
+        delayDays,
+      },
+      pyBin
+    );
+    if (!saved) return res.status(404).json({ error: "Contact not found." });
+
+    return res.json({
+      ok: true,
+      sentDirect: false,
+      markedSent: true,
+      gmailComposeUrl,
+      mailtoUrl,
+      emailStatus: getPublicEmailStatus(),
+      ...saved,
+    });
+  } catch (err) {
+    console.error("[outreach/send-email] Error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 22f. POST /api/outreach/followup-snooze — Push follow-up reminder out by 4 or 5 days
+app.post("/api/outreach/followup-snooze", (req, res) => {
+  try {
+    const { contactId, delayDays = 5 } = req.body || {};
+    if (!contactId) return res.status(400).json({ error: "contactId is required." });
+    const updated = snoozeOutreachFollowup(String(contactId), delayDays, getPythonBin());
+    if (!updated) return res.status(404).json({ error: "Contact not found." });
+    res.json({ ok: true, ...updated });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
   }
 });
 

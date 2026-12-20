@@ -15,6 +15,76 @@ const OUTREACH_FILE = join(DATA_DIR, "outreach.json");
 const PIPELINE_DIR = join(__dirname, "..", "pipeline");
 
 export const DAILY_OUTREACH_GOAL = 20;
+export const DEFAULT_FOLLOWUP_DELAY_DAYS = 5;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function normalizeDelayDays(val, fallback = DEFAULT_FOLLOWUP_DELAY_DAYS) {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n < 1) return fallback;
+  return Math.min(14, Math.round(n));
+}
+
+export function computeFollowupMeta(contact) {
+  if (!contact || contact.status !== "emailed" || !contact.emailed_at) {
+    return {
+      isScheduled: false,
+      isDue: false,
+      isOverdue: false,
+      daysSinceSent: 0,
+      daysUntilDue: null,
+      dueAt: contact?.followup_due_at || null,
+      delayDays: normalizeDelayDays(contact?.followup_delay_days, DEFAULT_FOLLOWUP_DELAY_DAYS),
+      label: "",
+    };
+  }
+  const sentMs = new Date(contact.emailed_at).getTime();
+  const nowMs = Date.now();
+  const delayDays = normalizeDelayDays(contact.followup_delay_days, DEFAULT_FOLLOWUP_DELAY_DAYS);
+  const dueMs = contact.followup_due_at
+    ? new Date(contact.followup_due_at).getTime()
+    : sentMs + delayDays * DAY_MS;
+
+  if (Number.isNaN(sentMs) || Number.isNaN(dueMs)) {
+    return {
+      isScheduled: false,
+      isDue: false,
+      isOverdue: false,
+      daysSinceSent: 0,
+      daysUntilDue: null,
+      dueAt: null,
+      delayDays,
+      label: "",
+    };
+  }
+
+  const daysSinceSent = Math.max(0, Math.floor((nowMs - sentMs) / DAY_MS));
+  const msLeft = dueMs - nowMs;
+  const isDue = msLeft <= 0;
+  const isOverdue = msLeft < -DAY_MS;
+  const daysUntilDue = isDue ? 0 : Math.ceil(msLeft / DAY_MS);
+
+  let label = "";
+  if (contact.followup_sent_at && new Date(contact.followup_sent_at).getTime() >= sentMs) {
+    label = isDue ? `Follow-up #${(contact.followup_count || 1) + 1} due` : `Followed up · next in ${daysUntilDue}d`;
+  } else if (isOverdue) {
+    label = `Follow-up overdue (${Math.abs(Math.floor(msLeft / DAY_MS))}d)`;
+  } else if (isDue) {
+    label = "Follow-up due today";
+  } else {
+    label = `Follow-up in ${daysUntilDue}d`;
+  }
+
+  return {
+    isScheduled: true,
+    isDue,
+    isOverdue,
+    daysSinceSent,
+    daysUntilDue,
+    dueAt: new Date(dueMs).toISOString(),
+    delayDays,
+    label,
+  };
+}
 
 export const OUTREACH_CONFIG = {
   candidateName: "Prakhar Pragyan Chaubey",
@@ -114,17 +184,19 @@ export function saveOutreachState(state) {
 
 export function buildOutreachPayload(state) {
   const companiesById = new Map((state.companies || []).map((c) => [c.id, c]));
+  const signalsById = new Map((state.signals || []).map((s) => [s.id, s]));
   const contactsBySignal = new Map();
   const contactsByCompany = new Map();
 
   for (const ct of state.contacts || []) {
+    const enriched = { ...ct, followup: computeFollowupMeta(ct) };
     if (ct.signal_id) {
       if (!contactsBySignal.has(ct.signal_id)) contactsBySignal.set(ct.signal_id, []);
-      contactsBySignal.get(ct.signal_id).push(ct);
+      contactsBySignal.get(ct.signal_id).push(enriched);
     }
     if (ct.company_id) {
       if (!contactsByCompany.has(ct.company_id)) contactsByCompany.set(ct.company_id, []);
-      contactsByCompany.get(ct.company_id).push(ct);
+      contactsByCompany.get(ct.company_id).push(enriched);
     }
   }
 
@@ -156,6 +228,35 @@ export function buildOutreachPayload(state) {
   const repliedCount = allContacts.filter((c) => c.status === "replied").length;
   const replyRate = totalEmailed > 0 ? Math.round((repliedCount / totalEmailed) * 100) : 0;
 
+  const followupQueue = allContacts
+    .filter((c) => c.status === "emailed" && c.emailed_at)
+    .map((c) => {
+      const comp = companiesById.get(c.company_id) || {};
+      const sig = signalsById.get(c.signal_id) || {};
+      const followup = computeFollowupMeta(c);
+      return {
+        ...c,
+        followup,
+        company_name: comp.name || "Startup",
+        company_domain: comp.domain || null,
+        one_line_summary: comp.one_line_summary || sig.raw_snippet || sig.title || "",
+        role_mentioned: sig.role_mentioned || c.role || "AI / ML Engineer",
+        matched_proof_hook: sig.matched_proof_hook || "",
+        source_url: sig.source_url || "",
+        signal_type: sig.signal_type || "hiring_post",
+      };
+    })
+    .sort((a, b) => {
+      if (a.followup.isDue !== b.followup.isDue) return a.followup.isDue ? -1 : 1;
+      const dA = new Date(a.followup.dueAt || 0).getTime() || 0;
+      const dB = new Date(b.followup.dueAt || 0).getTime() || 0;
+      return dA - dB;
+    });
+
+  const followupsDue = followupQueue.filter((c) => c.followup.isDue).length;
+  const followupsScheduled = followupQueue.length;
+  const followupsSent = allContacts.reduce((acc, c) => acc + Number(c.followup_count || 0), 0);
+
   const highScoreSignalIds = new Set(
     (state.signals || []).filter((s) => (s.relevance_score || 0) >= 7).map((s) => s.id)
   );
@@ -176,6 +277,7 @@ export function buildOutreachPayload(state) {
 
   return {
     leads,
+    followupQueue,
     stats: {
       sentToday,
       dailyGoal: DAILY_OUTREACH_GOAL,
@@ -184,6 +286,9 @@ export function buildOutreachPayload(state) {
       replyRate,
       pendingHighScore,
       totalLeads: leads.length,
+      followupsDue,
+      followupsScheduled,
+      followupsSent,
     },
     apiUsage,
     config: OUTREACH_CONFIG,
@@ -259,21 +364,44 @@ export function quickAddOutreachLead(payload, pythonBin = "python") {
   return buildOutreachPayload(state);
 }
 
+export function findOutreachContactContext(contactId, pythonBin = "python") {
+  const state = loadOutreachState(pythonBin);
+  const contact = (state.contacts || []).find((c) => c.id === contactId);
+  if (!contact) return null;
+  const company = (state.companies || []).find((c) => c.id === contact.company_id) || {};
+  const signal = (state.signals || []).find((s) => s.id === contact.signal_id) || {};
+  return { state, contact, company, signal };
+}
+
 export function updateOutreachContact(contactId, updates, pythonBin = "python") {
   const state = loadOutreachState(pythonBin);
   const contact = (state.contacts || []).find((c) => c.id === contactId);
   if (!contact) return null;
 
+  if (updates.followup_delay_days !== undefined) {
+    contact.followup_delay_days = normalizeDelayDays(updates.followup_delay_days, DEFAULT_FOLLOWUP_DELAY_DAYS);
+  }
   if (updates.status !== undefined) {
     const allowed = new Set(["new", "emailed", "replied", "skipped"]);
     const nextStatus = String(updates.status).toLowerCase();
     if (!allowed.has(nextStatus)) throw new Error(`Invalid status: ${nextStatus}`);
     contact.status = nextStatus;
-    if (nextStatus === "emailed" && !contact.emailed_at) {
-      contact.emailed_at = new Date().toISOString();
+    if (nextStatus === "emailed") {
+      if (!contact.emailed_at) contact.emailed_at = new Date().toISOString();
+      const delay = normalizeDelayDays(updates.followup_delay_days ?? contact.followup_delay_days, DEFAULT_FOLLOWUP_DELAY_DAYS);
+      contact.followup_delay_days = delay;
+      if (!contact.followup_due_at) {
+        contact.followup_due_at = new Date(Date.now() + delay * DAY_MS).toISOString();
+      }
     } else if (nextStatus === "new" || nextStatus === "skipped") {
       contact.emailed_at = null;
+      contact.followup_due_at = null;
+    } else if (nextStatus === "replied") {
+      contact.followup_due_at = null;
     }
+  }
+  if (updates.followup_due_at !== undefined) {
+    contact.followup_due_at = updates.followup_due_at || null;
   }
   if (updates.notes !== undefined) {
     contact.notes = String(updates.notes || "");
@@ -288,7 +416,115 @@ export function updateOutreachContact(contactId, updates, pythonBin = "python") 
   }
 
   saveOutreachState(state);
-  return { contact, ...buildOutreachPayload(state) };
+  return { contact: { ...contact, followup: computeFollowupMeta(contact) }, ...buildOutreachPayload(state) };
+}
+
+export function saveOutreachDraft(contactId, { subject, body, model, isFollowUp = false, delayDays, email } = {}, pythonBin = "python") {
+  const state = loadOutreachState(pythonBin);
+  const contact = (state.contacts || []).find((c) => c.id === contactId);
+  if (!contact) return null;
+
+  const nowIso = new Date().toISOString();
+  if (email !== undefined) {
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    if (cleanEmail) {
+      contact.email = cleanEmail;
+      if (contact.confidence === "missing") {
+        contact.email_source = "manual";
+        contact.confidence = "verified";
+      }
+    }
+  }
+  if (delayDays !== undefined) {
+    contact.followup_delay_days = normalizeDelayDays(delayDays, DEFAULT_FOLLOWUP_DELAY_DAYS);
+  }
+  if (isFollowUp) {
+    contact.followup_subject = String(subject || "").trim();
+    contact.followup_body = String(body || "").trim();
+    contact.followup_generated_at = nowIso;
+    contact.followup_model = model || "deepseek-chat";
+  } else {
+    contact.draft_subject = String(subject || "").trim();
+    contact.draft_body = String(body || "").trim();
+    contact.draft_generated_at = nowIso;
+    contact.draft_model = model || "deepseek-chat";
+  }
+
+  saveOutreachState(state);
+  const company = (state.companies || []).find((c) => c.id === contact.company_id) || {};
+  const signal = (state.signals || []).find((s) => s.id === contact.signal_id) || {};
+  return {
+    contact: { ...contact, followup: computeFollowupMeta(contact) },
+    company,
+    signal,
+    ...buildOutreachPayload(state),
+  };
+}
+
+export function recordOutreachEmailSent(
+  contactId,
+  { to = "", subject = "", body = "", sendMethod = "gmail_web", isFollowUp = false, delayDays = DEFAULT_FOLLOWUP_DELAY_DAYS } = {},
+  pythonBin = "python"
+) {
+  const state = loadOutreachState(pythonBin);
+  const contact = (state.contacts || []).find((c) => c.id === contactId);
+  if (!contact) return null;
+
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const delay = normalizeDelayDays(delayDays, DEFAULT_FOLLOWUP_DELAY_DAYS);
+
+  const cleanTo = String(to || "").trim().toLowerCase();
+  if (cleanTo) {
+    contact.email = cleanTo;
+    contact.sent_to_email = cleanTo;
+    if (contact.confidence === "missing") {
+      contact.email_source = "manual";
+      contact.confidence = "verified";
+    }
+  }
+
+  contact.send_method = sendMethod;
+  contact.followup_delay_days = delay;
+
+  if (isFollowUp) {
+    contact.status = contact.status === "replied" ? "replied" : "emailed";
+    if (!contact.emailed_at) contact.emailed_at = nowIso;
+    contact.followup_subject = String(subject || contact.followup_subject || "").trim();
+    contact.followup_body = String(body || contact.followup_body || "").trim();
+    contact.followup_sent_at = nowIso;
+    contact.followup_count = Number(contact.followup_count || 0) + 1;
+    // Schedule another check-in nudge only if they still haven't replied
+    contact.followup_due_at = new Date(nowMs + delay * DAY_MS).toISOString();
+  } else {
+    contact.status = contact.status === "replied" ? "replied" : "emailed";
+    contact.emailed_at = nowIso;
+    contact.initial_subject = String(subject || contact.draft_subject || "").trim();
+    contact.initial_body = String(body || contact.draft_body || "").trim();
+    contact.draft_subject = contact.initial_subject;
+    contact.draft_body = contact.initial_body;
+    contact.followup_due_at = new Date(nowMs + delay * DAY_MS).toISOString();
+  }
+
+  saveOutreachState(state);
+  return {
+    contact: { ...contact, followup: computeFollowupMeta(contact) },
+    ...buildOutreachPayload(state),
+  };
+}
+
+export function snoozeOutreachFollowup(contactId, delayDays = DEFAULT_FOLLOWUP_DELAY_DAYS, pythonBin = "python") {
+  const state = loadOutreachState(pythonBin);
+  const contact = (state.contacts || []).find((c) => c.id === contactId);
+  if (!contact) return null;
+  const delay = normalizeDelayDays(delayDays, DEFAULT_FOLLOWUP_DELAY_DAYS);
+  contact.followup_delay_days = delay;
+  contact.followup_due_at = new Date(Date.now() + delay * DAY_MS).toISOString();
+  saveOutreachState(state);
+  return {
+    contact: { ...contact, followup: computeFollowupMeta(contact) },
+    ...buildOutreachPayload(state),
+  };
 }
 
 export function runOutreachPipeline({ source = "all", dryRun = false, pythonBin = "python" } = {}) {

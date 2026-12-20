@@ -2,18 +2,29 @@
  * DeepSeek API helper — evaluates jobs and generates application answers.
  */
 
-const API_KEY = process.env.DEEPSEEK_API_KEY || process.env.OPENAI_API_KEY || "";
 const API_URL = "https://api.deepseek.com/v1/chat/completions";
 const MODEL = "deepseek-chat";
 
-async function callDeepSeek(messages, temperature = 0.4) {
+function getDeepSeekKey() {
+  return (process.env.DEEPSEEK_API_KEY || process.env.OPENAI_API_KEY || "").trim();
+}
+
+export function hasDeepSeekKey() {
+  return Boolean(getDeepSeekKey());
+}
+
+async function callDeepSeek(messages, temperature = 0.4, maxTokens = 2048) {
+  const apiKey = getDeepSeekKey();
+  if (!apiKey) {
+    throw new Error("DEEPSEEK_API_KEY is not configured.");
+  }
   const res = await fetch(API_URL, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${API_KEY}`,
+      Authorization: `Bearer ${apiKey}`,
     },
-    body: JSON.stringify({ model: MODEL, messages, temperature, max_tokens: 2048 }),
+    body: JSON.stringify({ model: MODEL, messages, temperature, max_tokens: maxTokens }),
   });
   if (!res.ok) {
     const err = await res.text();
@@ -267,6 +278,181 @@ Instructions:
     return JSON.parse(jsonStr);
   } catch {
     return questions.map((q) => ({ question: q, answer: raw }));
+  }
+}
+
+/**
+ * Draft a concise, human, company-tailored cold outreach email OR a 4-5 day follow-up check-in
+ * using the inbuilt DeepSeek API, strictly grounded in Prakhar's real CV and verified proof points.
+ *
+ * Returns { subject, body, model, isFollowUp }
+ */
+export async function draftOutreachEmail({
+  companyName = "the team",
+  domain = "",
+  companySummary = "",
+  roleMentioned = "AI / ML Engineer",
+  contactName = "",
+  contactRole = "",
+  matchedProofHook = "",
+  howToApply = "",
+  recentPaper = "",
+  signalType = "",
+  cvText = "",
+  isFollowUp = false,
+  previousSubject = "",
+  previousBody = "",
+  daysSince = 5,
+} = {}) {
+  const firstName = String(contactName || "")
+    .replace(/^(dr\.?|prof\.?|mr\.?|ms\.?|mrs\.?)\s+/i, "")
+    .trim()
+    .split(/\s+/)[0] || "";
+  const greetingName =
+    contactName && !/founder|team|hiring/i.test(contactName)
+      ? (/^(dr\.?|prof\.?)\s+/i.test(contactName) ? contactName.trim() : firstName)
+      : `${companyName} team`;
+
+  const cleanPrevSub = String(previousSubject || "").replace(/^\s*(re:\s*)+/i, "").trim();
+  const isResearch = Boolean(recentPaper || howToApply || /research|professor|pi\b|lab/i.test(`${contactRole} ${roleMentioned}`));
+
+  const fallbackSubject = isFollowUp
+    ? `Re: ${cleanPrevSub || `${roleMentioned} — ${companyName}`}`
+    : isResearch
+    ? `Prospective Research Intern / RA — ${companyName}`
+    : `${roleMentioned || "AI / ML Engineer"} — ${companyName}`;
+
+  const fallbackBody = isFollowUp
+    ? `Hi ${greetingName},\n\nJust following up on my note from ${daysSince} days ago about contributing to ${companyName}${isResearch ? "'s research" : ""}. I know inboxes get busy—happy to share my resume or a quick demo of my edge CV / PyTorch work if relevant.\n\nIf there is someone else on the team I should speak with, I would appreciate a quick pointer.\n\nBest,\nPrakhar Pragyan Chaubey\nhttps://github.com/pieby2`
+    : `Hi ${greetingName},\n\nI saw what ${companyName} is building${companySummary ? ` (${companySummary.slice(0, 140)})` : ""} and wanted to reach out directly regarding ${isResearch ? "research intern / RA opportunities" : `${roleMentioned || "AI/ML engineering"} opportunities`}.\n\nI'm a Machine Learning Engineer at Mayonix Innovation (B.Tech CSE 2026) with production experience shipping quantized on-device CV models (YOLOv8/v9 92%+ mAP, sub-100ms TFLite/TensorRT mobile inference), AlphaSense AI (PyTorch TFT + Mamba + FastAPI), and two IEEE publications (WAMS 2025, INCSTIC-2025).${matchedProofHook ? ` Most relevant here: ${matchedProofHook}.` : ""}\n\nCould I share my resume or jump on a quick 15-minute call if there is a fit?\n\nBest,\nPrakhar Pragyan Chaubey\nprakharpragyan1000@gmail.com | +91-8853511579\ngithub.com/pieby2 | linkedin.com/in/prakhar-b045b91ab`;
+
+  if (!hasDeepSeekKey()) {
+    return {
+      subject: fallbackSubject,
+      body: fallbackBody,
+      model: "fallback_no_key",
+      isFollowUp: Boolean(isFollowUp),
+    };
+  }
+
+  const verifiedFacts = `
+Verified Candidate Profile (use ONLY facts listed here or in the CV below — never invent employers, degrees, metrics, or links):
+- Name: Prakhar Pragyan Chaubey
+- Email: prakharpragyan1000@gmail.com | Phone: +91-8853511579
+- GitHub: github.com/pieby2 | LinkedIn: linkedin.com/in/prakhar-b045b91ab
+- Education: B.Tech CSE, ABES Engineering College (Expected July 2026), Ghaziabad, India
+- Current Role: Machine Learning Engineer at Mayonix Innovation (Feb 2026 – Present)
+- Key Proof Points:
+  1. YOLOv8/v9 detection at 92%+ mAP on real-world mobile cameras; TFLite/INT8/FP16 quantization & pruning achieving sub-100ms end-to-end inference on Android/iOS; MobileNetV3-Small & U-Net segmentation.
+  2. AlphaSense AI: multi-branch PyTorch system (TFT + Bidirectional Mamba + Stockformer + GAT + HMM + Stable-Baselines3 PPO/A2C/DDPG) deployed with FastAPI on Hugging Face Spaces with Gemini rationales.
+  3. Research: IEEE WAMS 2025 (ML-ready Butler Matrix Designer) & INCSTIC-2025 (Log-Gabor + Wavelet CT-MRI Image Fusion).
+  4. Stack: Python, C++, CUDA, PyTorch, TensorRT, TensorFlow Lite, ONNX, OpenCV, FastAPI, LangChain, RAG, pgvector, Docker, Kubernetes, AWS, GitHub Actions.
+${matchedProofHook ? `- Top Matched Hook for this Target: ${matchedProofHook}` : ""}
+`.trim();
+
+  const prompt = isFollowUp
+    ? `Write a short, polite, low-pressure follow-up email sent ${daysSince} days after an initial cold outreach email.
+
+## Context
+- Recipient: ${contactName || greetingName}${contactRole ? ` (${contactRole})` : ""}
+- Organization: ${companyName}${domain ? ` (${domain})` : ""}
+- What they do: ${companySummary || "AI startup / lab"}
+- Original Email Subject: ${cleanPrevSub || fallbackSubject}
+${previousBody ? `- Original Email Excerpt: ${String(previousBody).slice(0, 500)}` : ""}
+
+## Rules
+- Length: 35 to 65 words ONLY (2–3 brief, natural sentences).
+- Polite, direct, zero guilt-tripping, zero corporate clichés ("circling back", "I hope this email finds you well", "per my last email").
+- Ask briefly if they had a chance to review or if there is an update / someone else on the team to reach out to.
+- Subject must be "Re: ${cleanPrevSub || fallbackSubject}" (no double "Re:").
+- Plain text only (no markdown, no placeholders like [Link]).
+- End with:
+Best,
+Prakhar Pragyan Chaubey
+github.com/pieby2
+
+Return ONLY valid JSON:
+{
+  "subject": "...",
+  "body": "..."
+}`
+    : `Write a sharp, authentic, human cold outreach email tailored specifically to what this ${isResearch ? "research lab / professor" : "company"} builds.
+
+## Target Organization
+- Name: ${companyName}${domain ? ` (${domain})` : ""}
+- Signal / Type: ${signalType || (isResearch ? "research_lab" : "startup_outreach")}
+- What They Build / Focus: ${companySummary || "AI/ML systems"}
+${recentPaper ? `- Recent Paper: ${recentPaper}` : ""}
+${howToApply ? `- Lab Application Note: ${howToApply}` : ""}
+- Role / Ask: ${roleMentioned || (isResearch ? "Research Intern / RA" : "AI / ML Engineer")}
+- Recipient: ${contactName || greetingName}${contactRole ? ` (${contactRole})` : ""}
+
+${verifiedFacts}
+
+## Additional CV Context
+${String(cvText || "").slice(0, 2200)}
+
+## Rules
+- Length: 85 to 135 words max (short enough for a busy founder/PI to read in 15 seconds on a phone).
+- Opener: Immediately show you understand what ${companyName} actually does in 1 crisp sentence. NEVER start with "I hope this email finds you well", "My name is...", or "I am writing to express my interest".
+- Experience fit: Pick ONLY the 1–2 strongest REAL proof points matching ${companyName}'s focus (and include the Top Matched Hook when natural). Never dump the entire resume and never invent facts or metrics.
+- Ask: Politely ask if they have room for ${isResearch ? "a research intern / RA (following their lab process if mentioned)" : "an early-career AI/ML / CV / founding engineer"} and offer to share your resume or do a quick 15-min call.
+- Subject line: <= 62 characters, specific and natural (no spammy caps, no emojis).
+- Plain text only (no markdown bullets, no brackets like [Company]).
+- Signature:
+Best,
+Prakhar Pragyan Chaubey
+prakharpragyan1000@gmail.com | +91-8853511579
+github.com/pieby2 | linkedin.com/in/prakhar-b045b91ab
+
+Return ONLY valid JSON:
+{
+  "subject": "...",
+  "body": "..."
+}`;
+
+  try {
+    const raw = await callDeepSeek(
+      [
+        {
+          role: "system",
+          content: "You write concise, high-reply-rate cold emails grounded strictly in real candidate experience. Return strictly valid JSON with keys \"subject\" and \"body\" only.",
+        },
+        { role: "user", content: prompt },
+      ],
+      isFollowUp ? 0.4 : 0.45,
+      700
+    );
+    const cleaned = raw.replace(/```json?\n?/gi, "").replace(/```/g, "").trim();
+    let parsed;
+    try {
+      parsed = JSON.parse(cleaned);
+    } catch {
+      const start = cleaned.indexOf("{");
+      const end = cleaned.lastIndexOf("}");
+      if (start !== -1 && end > start) {
+        parsed = JSON.parse(cleaned.slice(start, end + 1));
+      } else {
+        throw new Error("Non-JSON response");
+      }
+    }
+    const subject = String(parsed.subject || fallbackSubject).trim();
+    const body = String(parsed.body || fallbackBody).trim();
+    return {
+      subject: isFollowUp ? `Re: ${subject.replace(/^\s*(re:\s*)+/i, "").trim()}` : subject,
+      body,
+      model: MODEL,
+      isFollowUp: Boolean(isFollowUp),
+    };
+  } catch (err) {
+    console.warn("[deepseek] draftOutreachEmail fallback:", err.message);
+    return {
+      subject: fallbackSubject,
+      body: fallbackBody,
+      model: "fallback_error",
+      error: err.message,
+      isFollowUp: Boolean(isFollowUp),
+    };
   }
 }
 

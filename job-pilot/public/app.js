@@ -165,13 +165,11 @@ function initNavigation() {
       loadStats();
     } else if (viewName === "outreach") {
       if (outreachLeads.length === 0) loadOutreachData();
-      else renderOutreachLeads();
+      if (!dirLoadedOnce) loadDirectoriesData();
+      renderActiveOutreachSubTab();
     } else if (viewName === "quotas") {
       if (!outreachConfigData) loadOutreachData();
       else renderOutreachQuotas();
-    } else if (viewName === "directories") {
-      if (!dirLoadedOnce) loadDirectoriesData();
-      else renderDirectories();
     }
   };
 
@@ -2461,15 +2459,54 @@ function escHtml(str) {
 }
 
 // =========================================================================
-// OUTREACH RADAR (<24h HIRING POSTS + SEED FUNDING + 20/DAY TRACKER)
+// UNIFIED OUTREACH HUB (DAILY RADAR + 4-5D FOLLOW-UPS + DIRECTORIES + DEEPSEEK MAILER)
 // =========================================================================
 
 let outreachLeads = [];
-let outreachStats = { sentToday: 0, dailyGoal: 20, totalEmailed: 0, repliedCount: 0, replyRate: 0, pendingHighScore: 0 };
+let followupQueue = [];
+let outreachStats = {
+  sentToday: 0,
+  dailyGoal: 20,
+  totalEmailed: 0,
+  repliedCount: 0,
+  replyRate: 0,
+  pendingHighScore: 0,
+  followupsDue: 0,
+  followupsScheduled: 0,
+};
+let outreachEmailStatus = { smtpConfigured: false, provider: "none", fromEmail: null, deepseekConfigured: false };
 let outreachApiUsage = [];
 let outreachConfigData = null;
+
+let currentOutreachSubTab = "queue"; // "queue" | "followups" | "yc_s26" | "founders" | "ai_startups" | "researchers"
 let currentOutreachSignal = "all";
 let currentOutreachStatus = "new";
+let currentFollowupFilter = "all"; // "all" | "due" | "upcoming"
+
+// Directory datasets (merged inside Outreach)
+let dirLoadedOnce = false;
+let dirData = { counts: {}, yc_s26: [], ai_startups: [], founder_contacts: [], researchers: [], last_synced: {} };
+let currentDirTab = "yc_s26";
+let dirHiringOnly = false;
+let dirBatchFilter = "all";
+let dirConfFilter = "all";
+let dirTopicFilter = "all";
+let dirPageLimit = 40;
+
+// Email Composer Modal state
+let composerState = {
+  contactId: null,
+  isFollowUp: false,
+  delayDays: 5,
+  companyName: "",
+  companySummary: "",
+  contactName: "",
+  contactRole: "",
+  confidence: "missing",
+  proofHook: "",
+  model: "deepseek-chat",
+  itemPayload: null,
+};
 
 async function loadOutreachData() {
   try {
@@ -2481,12 +2518,37 @@ async function loadOutreachData() {
   }
 }
 
+function updateEmailEngineBanner() {
+  const dsPill = document.getElementById("outreach-deepseek-pill");
+  const smtpPill = document.getElementById("outreach-smtp-pill");
+  if (dsPill) {
+    if (outreachEmailStatus.deepseekConfigured) {
+      dsPill.className = "engine-pill engine-pill-ready";
+      dsPill.textContent = "✨ DeepSeek Drafter: Ready";
+    } else {
+      dsPill.className = "engine-pill engine-pill-warn";
+      dsPill.textContent = "✨ DeepSeek: Template Fallback (no key)";
+    }
+  }
+  if (smtpPill) {
+    if (outreachEmailStatus.smtpConfigured) {
+      smtpPill.className = "engine-pill engine-pill-ready";
+      smtpPill.textContent = `🚀 Direct Send: ${outreachEmailStatus.fromEmail || "SMTP Connected"}`;
+    } else {
+      smtpPill.className = "engine-pill engine-pill-info";
+      smtpPill.textContent = "📧 Gmail Web Pre-filled Ready (SMTP optional)";
+    }
+  }
+}
+
 function applyOutreachPayload(data) {
   if (!data) return;
-  outreachLeads = Array.isArray(data.leads) ? data.leads : [];
+  if (Array.isArray(data.leads)) outreachLeads = data.leads;
+  if (Array.isArray(data.followupQueue)) followupQueue = data.followupQueue;
   if (data.stats) outreachStats = data.stats;
   if (Array.isArray(data.apiUsage)) outreachApiUsage = data.apiUsage;
   if (data.config) outreachConfigData = data.config;
+  if (data.emailStatus) outreachEmailStatus = data.emailStatus;
 
   const sent = outreachStats.sentToday || 0;
   const goal = outreachStats.dailyGoal || 20;
@@ -2500,13 +2562,56 @@ function applyOutreachPayload(data) {
   if (celeb) celeb.classList.toggle("hidden", sent < goal);
 
   setElText("outreach-total-emailed", outreachStats.totalEmailed || 0);
+  setElText("outreach-followups-due", outreachStats.followupsDue || 0);
   setElText("outreach-reply-rate", `${outreachStats.replyRate || 0}%`);
-  setElText("outreach-pending-high", outreachStats.pendingHighScore || 0);
-  setElText("header-outreach-badge", outreachStats.pendingHighScore || outreachLeads.length || 0);
-  setElText("mobile-outreach-badge", outreachStats.pendingHighScore || outreachLeads.length || 0);
 
-  renderOutreachLeads();
+  const badgeCount = (outreachStats.pendingHighScore || 0) + (outreachStats.followupsDue || 0);
+  setElText("header-outreach-badge", badgeCount || outreachLeads.length || 0);
+  setElText("mobile-outreach-badge", badgeCount || outreachLeads.length || 0);
+
+  setElText("otab-queue-count", outreachLeads.length);
+  setElText("otab-followups-count", outreachStats.followupsScheduled || followupQueue.length || 0);
+
+  updateEmailEngineBanner();
+  renderActiveOutreachSubTab();
   renderOutreachQuotas();
+}
+
+function setOutreachSubTab(tab) {
+  currentOutreachSubTab = tab;
+  document.querySelectorAll("[data-otab]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.otab === tab);
+  });
+
+  const isDir = ["yc_s26", "founders", "ai_startups", "researchers"].includes(tab);
+  if (isDir) {
+    currentDirTab = tab;
+    dirPageLimit = 40;
+  }
+
+  document.getElementById("outreach-controls-queue")?.classList.toggle("hidden", tab !== "queue");
+  document.getElementById("outreach-controls-followups")?.classList.toggle("hidden", tab !== "followups");
+  document.getElementById("outreach-controls-dir")?.classList.toggle("hidden", !isDir);
+
+  document.getElementById("outreach-panel-queue")?.classList.toggle("hidden", tab !== "queue");
+  document.getElementById("outreach-panel-followups")?.classList.toggle("hidden", tab !== "followups");
+  document.getElementById("outreach-panel-dir")?.classList.toggle("hidden", !isDir);
+
+  renderActiveOutreachSubTab();
+}
+
+function setDirTab(tab) {
+  setOutreachSubTab(tab);
+}
+
+function renderActiveOutreachSubTab() {
+  if (currentOutreachSubTab === "queue") {
+    renderOutreachLeads();
+  } else if (currentOutreachSubTab === "followups") {
+    renderFollowupQueue();
+  } else {
+    renderDirectories();
+  }
 }
 
 function setOutreachSignalFilter(sig) {
@@ -2525,6 +2630,14 @@ function setOutreachStatusFilter(status) {
   renderOutreachLeads();
 }
 
+function setFollowupFilter(filter) {
+  currentFollowupFilter = filter;
+  document.querySelectorAll("[data-fufilter]").forEach((p) => {
+    p.classList.toggle("active", p.dataset.fufilter === filter);
+  });
+  renderFollowupQueue();
+}
+
 function formatRelativeTime(iso) {
   if (!iso) return "Just now";
   const ts = new Date(iso).getTime();
@@ -2534,6 +2647,14 @@ function formatRelativeTime(iso) {
   const diffHr = Math.floor(diffMin / 60);
   if (diffHr < 24) return `${diffHr}h ago`;
   return `${Math.floor(diffHr / 24)}d ago`;
+}
+
+function renderFollowupBadgeHtml(contact) {
+  const fu = contact?.followup;
+  if (!fu || !fu.isScheduled) return "";
+  const cls = fu.isDue ? "followup-due" : "followup-upcoming";
+  const icon = fu.isDue ? "⏰" : "📅";
+  return `<span class="followup-badge ${cls}">${icon} ${escHtml(fu.label)}</span>`;
 }
 
 function renderOutreachLeads() {
@@ -2546,7 +2667,9 @@ function renderOutreachLeads() {
     if (currentOutreachSignal !== "all" && lead.signal_type !== currentOutreachSignal) return false;
 
     const contacts = lead.contacts || [];
-    if (currentOutreachStatus !== "all") {
+    if (currentOutreachStatus === "followup_due") {
+      if (!contacts.some((c) => c.followup?.isDue)) return false;
+    } else if (currentOutreachStatus !== "all") {
       if (contacts.length === 0) {
         if (currentOutreachStatus !== "new") return false;
       } else if (!contacts.some((c) => (c.status || "new") === currentOutreachStatus)) {
@@ -2565,8 +2688,8 @@ function renderOutreachLeads() {
   if (filtered.length === 0) {
     container.innerHTML = `
       <div class="empty-state">
-        <div class="empty-icon">📡</div>
-        <p>No leads match the current filters. Try <strong>All</strong> status or run <strong>📡 Scan Radar</strong> / <strong>+ Quick Add Lead</strong>.</p>
+        <div class="empty-icon">📨</div>
+        <p>No leads match the current filters. Try <strong>All</strong> status, browse <strong>YC S26 / Founders / AI Startups</strong>, or tap <strong>📡 Scan Radar</strong>.</p>
       </div>`;
     return;
   }
@@ -2586,23 +2709,24 @@ function renderOutreachLeads() {
       const conf = (c.confidence || "missing").toLowerCase();
       const confLabel = conf === "verified" ? "Verified" : conf === "scraped" ? "Scraped" : conf === "likely" ? "Likely" : conf === "guessed" ? "Guessed" : "Missing";
       const confTooltip = conf === "guessed"
-        ? 'title="MX-verified guess — paste & hover in Gmail Compose to check profile photo"'
+        ? 'title="MX-verified guess — verify in Gmail Compose before sending"'
         : "";
       const email = c.email || "";
-      const subject = encodeURIComponent(`${lead.role_mentioned || "AI/ML Engineer"} — ${lead.company_name}`);
-      const gmailUrl = email
-        ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email)}&su=${subject}`
-        : `https://mail.google.com/mail/?view=cm&fs=1&su=${subject}`;
+      const hasDraft = Boolean(c.draft_subject && c.draft_body);
 
       return `
         <div class="outreach-contact-row">
           <div class="outreach-contact-main">
             <div class="outreach-contact-identity">
-              <span class="outreach-contact-name">${escHtml(c.name)} <span style="font-weight:500;color:var(--text-muted);">— ${escHtml(c.role || "Founder")}</span></span>
+              <span class="outreach-contact-name">
+                ${escHtml(c.name)} <span style="font-weight:500;color:var(--text-muted);">— ${escHtml(c.role || "Founder")}</span>
+                ${renderFollowupBadgeHtml(c)}
+              </span>
               <div class="outreach-contact-email-line">
-                <span>${email ? escHtml(email) : "No email found yet"}</span>
+                <span style="color:${email ? "#7dd3fc" : "#94a3b8"};">${email ? escHtml(email) : "No email yet — click Draft to enter or find"}</span>
                 ${email ? `<button class="btn-copy-chip" onclick="copyDirect('${escHtml(email)}', this)">📋 Copy</button>` : ""}
                 <span class="conf-badge conf-${escHtml(conf)}" ${confTooltip}>${confLabel}</span>
+                ${hasDraft ? `<span class="tag-badge badge-posted" style="font-size:0.65rem;">📝 Draft saved</span>` : ""}
               </div>
             </div>
 
@@ -2613,19 +2737,22 @@ function renderOutreachLeads() {
                 <option value="replied" ${c.status === "replied" ? "selected" : ""}>Replied</option>
                 <option value="skipped" ${c.status === "skipped" ? "selected" : ""}>Skipped</option>
               </select>
-              <a href="${gmailUrl}" target="_blank" rel="noopener" class="btn btn-primary btn-sm" title="Opens Gmail Compose with blank body for manual 4-line email">
-                ✉️ Compose in Gmail
-              </a>
-              ${c.status !== "emailed" && c.status !== "replied" ? `
-                <button class="btn btn-success btn-sm" onclick="updateOutreachContactField('${c.id}', { status: 'emailed' })">
-                  ✅ Mark Emailed
-                </button>` : ""}
-              <button class="btn btn-ghost btn-sm" onclick="toggleOutreachNotes('${c.id}')" title="Inline follow-up notes">📝</button>
+              <button class="btn btn-draft-ai btn-sm" onclick="openComposerForContact('${c.id}', false)">
+                ✍️ ${hasDraft ? "Open Draft" : "Draft Mail"}
+              </button>
+              ${c.status === "emailed" ? `
+                <button class="btn btn-outline btn-sm" onclick="openComposerForContact('${c.id}', true)" title="Draft 4-5 day polite update/check-in with DeepSeek">
+                  🔁 Follow-Up
+                </button>` : `
+                <button class="btn btn-success btn-sm" onclick="updateOutreachContactField('${c.id}', { status: 'emailed', followup_delay_days: 5 })" title="Mark emailed & set 5-day follow-up reminder">
+                  ✅ Mark Sent
+                </button>`}
+              <button class="btn btn-ghost btn-sm" onclick="toggleOutreachNotes('${c.id}')" title="Inline notes">📝</button>
             </div>
           </div>
 
           <div id="outreach-notes-wrap-${c.id}" class="outreach-notes-box ${c.notes ? "" : "hidden"}">
-            <input id="outreach-note-input-${c.id}" type="text" class="outreach-notes-input" value="${escHtml(c.notes || "")}" placeholder="Add follow-up note (e.g. Sent TFLite metric, follow up Friday)..." onkeydown="if(event.key==='Enter'){saveOutreachNote('${c.id}');}">
+            <input id="outreach-note-input-${c.id}" type="text" class="outreach-notes-input" value="${escHtml(c.notes || "")}" placeholder="Add note (e.g. Sent via Gmail, check back Friday)..." onkeydown="if(event.key==='Enter'){saveOutreachNote('${c.id}');}">
             <button class="btn btn-outline btn-sm" onclick="saveOutreachNote('${c.id}')">Save</button>
           </div>
         </div>`;
@@ -2652,7 +2779,7 @@ function renderOutreachLeads() {
           </div>
         </div>
 
-        <div class="outreach-summary-line">${escHtml(lead.one_line_summary || lead.title || "")}</div>
+        <div class="outreach-summary-line"><strong>What they do:</strong> ${escHtml(lead.one_line_summary || lead.title || "")}</div>
 
         ${lead.matched_proof_hook ? `
           <div class="outreach-hook-banner">
@@ -2664,6 +2791,105 @@ function renderOutreachLeads() {
         </div>
       </article>`;
   }).join("");
+}
+
+function renderFollowupQueue() {
+  const listEl = document.getElementById("followup-queue-list");
+  const metaEl = document.getElementById("followup-meta");
+  if (!listEl) return;
+
+  const q = (document.getElementById("followup-search-input")?.value || "").trim().toLowerCase();
+  const dueCount = followupQueue.filter((c) => c.followup?.isDue).length;
+  const upcomingCount = followupQueue.length - dueCount;
+
+  const filtered = followupQueue.filter((c) => {
+    if (currentFollowupFilter === "due" && !c.followup?.isDue) return false;
+    if (currentFollowupFilter === "upcoming" && c.followup?.isDue) return false;
+    if (q) {
+      const blob = `${c.company_name} ${c.name} ${c.email || ""} ${c.one_line_summary} ${c.initial_subject || ""}`.toLowerCase();
+      if (!blob.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (metaEl) {
+    metaEl.innerHTML = `<span><strong>${dueCount}</strong> due/overdue now · <strong>${upcomingCount}</strong> scheduled in next 4–5 days</span><span>Showing ${filtered.length} contact(s)</span>`;
+  }
+
+  if (filtered.length === 0) {
+    listEl.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">⏰</div>
+        <p>${followupQueue.length === 0
+          ? "No follow-ups scheduled yet! Draft & send any email from <strong>Daily Queue</strong>, <strong>YC S26</strong>, <strong>Founder Emails</strong>, <strong>AI Startups</strong>, or <strong>Research Labs</strong> — a 4–5 day update reminder appears here automatically."
+          : "No contacts match this follow-up filter."}</p>
+      </div>`;
+    return;
+  }
+
+  listEl.innerHTML = filtered.map((c) => {
+    const fu = c.followup || {};
+    const sentDate = c.emailed_at ? new Date(c.emailed_at).toLocaleDateString() : "—";
+    const dueDate = fu.dueAt ? new Date(fu.dueAt).toLocaleDateString() : "—";
+    const domain = c.company_domain ? escHtml(c.company_domain) : "";
+    const email = c.email || "";
+
+    return `
+      <article class="outreach-card">
+        <div class="outreach-card-header">
+          <div>
+            <div class="outreach-company-title">
+              <span>${escHtml(c.company_name)}</span>
+              ${domain ? `<a href="https://${domain}" target="_blank" rel="noopener" class="outreach-domain-link">${domain} ↗</a>` : ""}
+              ${renderFollowupBadgeHtml(c)}
+            </div>
+            <div style="font-size:0.76rem;color:var(--text-muted);margin-top:3px;">
+              ${escHtml(c.name)} (${escHtml(c.role || "Founder")}) · ${email ? `<span style="color:#7dd3fc;font-family:var(--font-mono);">${escHtml(email)}</span>` : "No email saved"}
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button class="btn btn-success btn-sm" onclick="updateOutreachContactField('${c.id}', { status: 'replied' })">💬 Got Reply!</button>
+            <button class="btn btn-ghost btn-sm" onclick="snoozeFollowup('${c.id}', 4)">+4d</button>
+            <button class="btn btn-ghost btn-sm" onclick="snoozeFollowup('${c.id}', 5)">+5d</button>
+          </div>
+        </div>
+
+        <div class="outreach-summary-line"><strong>What they do:</strong> ${escHtml(c.one_line_summary || "")}</div>
+
+        <div class="followup-sent-meta">
+          Sent: <strong>${sentDate}</strong> (${fu.daysSinceSent || 0}d ago${c.send_method ? ` via ${escHtml(c.send_method)}` : ""}) · Follow-up target: <strong>${dueDate}</strong> (${fu.delayDays || 5}d cycle)
+          ${c.initial_subject ? `<br>Initial subject: <span style="color:#e2e8f0;">${escHtml(c.initial_subject)}</span>` : ""}
+          ${c.followup_count ? `<br>Follow-ups sent so far: <strong>${c.followup_count}</strong>` : ""}
+        </div>
+
+        <div class="outreach-contact-actions">
+          <button class="btn btn-draft-ai btn-sm" onclick="openComposerForContact('${c.id}', true)">
+            🔁 Draft Update Mail (DeepSeek)
+          </button>
+          <button class="btn btn-outline btn-sm" onclick="openComposerForContact('${c.id}', false)">
+            View Initial Mail
+          </button>
+          ${c.source_url ? `<a href="${escHtml(c.source_url)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">↗ Source</a>` : ""}
+        </div>
+      </article>`;
+  }).join("");
+}
+
+async function snoozeFollowup(contactId, delayDays = 5) {
+  try {
+    const res = await fetchWithRetry("/api/outreach/followup-snooze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ contactId, delayDays }),
+      timeoutMs: 12000,
+    }, 0);
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || "Snooze failed");
+    applyOutreachPayload(data);
+    showToast(`⏰ Follow-up rescheduled for +${delayDays} days`);
+  } catch (e) {
+    alert("Follow-up update error: " + e.message);
+  }
 }
 
 async function updateOutreachContactField(contactId, updates) {
@@ -2678,7 +2904,9 @@ async function updateOutreachContactField(contactId, updates) {
     if (!res.ok || data.error) throw new Error(data.error || "Update failed");
     applyOutreachPayload(data);
     if (updates.status === "emailed") {
-      showToast(`✅ Marked emailed (${data.stats?.sentToday || 0} / ${data.stats?.dailyGoal || 20} today)`);
+      showToast(`✅ Marked emailed (+${updates.followup_delay_days || 5}d follow-up set · ${data.stats?.sentToday || 0}/${data.stats?.dailyGoal || 20} today)`);
+    } else if (updates.status === "replied") {
+      showToast("💬 Marked Replied — nice work!");
     } else if (updates.status) {
       showToast(`Updated contact status to ${updates.status}`);
     } else if (updates.notes !== undefined) {
@@ -2698,6 +2926,253 @@ function saveOutreachNote(contactId) {
   const input = document.getElementById(`outreach-note-input-${contactId}`);
   if (!input) return;
   updateOutreachContactField(contactId, { notes: input.value.trim() });
+}
+
+// =========================================================================
+// DEEPSEEK EMAIL COMPOSER MODAL (Initial Outreach + 4-5 Day Follow-Up)
+// =========================================================================
+
+function _populateComposerModal(data, isFollowUp) {
+  const contact = data.contact || {};
+  const company = data.company || {};
+  const signal = data.signal || {};
+  const draft = data.draft || {};
+  if (data.emailStatus) outreachEmailStatus = data.emailStatus;
+
+  const delayDays = Number(contact.followup_delay_days || 5);
+  composerState = {
+    contactId: contact.id,
+    isFollowUp: Boolean(isFollowUp),
+    delayDays: delayDays === 4 ? 4 : 5,
+    companyName: company.name || "Startup",
+    companySummary: company.one_line_summary || signal.raw_snippet || signal.title || "",
+    contactName: contact.name || "Founder",
+    contactRole: contact.role || "Founder",
+    confidence: (contact.confidence || "missing").toLowerCase(),
+    proofHook: signal.matched_proof_hook || "",
+    model: draft.model || "deepseek-chat",
+    itemPayload: null,
+  };
+
+  setElText("composer-title", isFollowUp ? `🔁 Follow-Up Update — ${composerState.companyName}` : `✍️ Outreach Email — ${composerState.companyName}`);
+  setElText("composer-subtitle", `To: ${composerState.contactName} (${composerState.contactRole})${company.domain ? ` · ${company.domain}` : ""}`);
+  setElText("composer-mode-badge", isFollowUp ? "⏰ 4–5 Day Follow-Up Check-In" : "Initial Cold Outreach");
+  setElText("composer-model-badge", draft.model === "deepseek-chat" ? (draft.cached ? "✨ DeepSeek (saved draft)" : "✨ Drafted by DeepSeek") : "⚡ Smart Template");
+
+  const confBadge = document.getElementById("composer-conf-badge");
+  if (confBadge) {
+    confBadge.className = `conf-badge conf-${composerState.confidence}`;
+    confBadge.textContent = composerState.confidence;
+  }
+
+  const ctxBox = document.getElementById("composer-summary-box");
+  if (ctxBox) {
+    ctxBox.innerHTML = `
+      <div><strong>What ${escHtml(composerState.companyName)} does:</strong> ${escHtml(composerState.companySummary || "See company website")}</div>
+      ${composerState.proofHook ? `<div style="margin-top:4px;color:#6ee7b7;"><strong>Matched Proof Hook:</strong> ${escHtml(composerState.proofHook)}</div>` : ""}`;
+  }
+
+  const toEl = document.getElementById("composer-to");
+  const subEl = document.getElementById("composer-subject");
+  const bodyEl = document.getElementById("composer-body");
+  if (toEl) toEl.value = contact.email || "";
+  if (subEl) subEl.value = draft.subject || "";
+  if (bodyEl) bodyEl.value = draft.body || "";
+
+  setComposerDelayDays(composerState.delayDays);
+  syncComposerLinks();
+
+  const smtpBtn = document.getElementById("composer-send-smtp-btn");
+  const smtpNotice = document.getElementById("composer-smtp-notice");
+  if (smtpBtn) {
+    if (outreachEmailStatus.smtpConfigured) {
+      smtpBtn.className = "btn btn-primary btn-sm";
+      smtpBtn.textContent = `🚀 Send Directly (${outreachEmailStatus.fromEmail || "SMTP"})`;
+    } else {
+      smtpBtn.className = "btn btn-outline btn-sm";
+      smtpBtn.textContent = "🚀 Direct Send (Setup SMTP)";
+    }
+  }
+  if (smtpNotice) {
+    smtpNotice.innerHTML = outreachEmailStatus.smtpConfigured
+      ? `✅ Direct SMTP connected as <strong>${escHtml(outreachEmailStatus.fromEmail)}</strong>. Clicking <strong>Send Directly</strong> dispatches via Gmail SMTP and schedules your follow-up automatically.`
+      : `ℹ️ Zero-config option: click <strong>Send via Gmail (Pre-filled)</strong> to open Gmail with To, Subject & Body ready. To send directly from inside Job Pilot without opening a tab, add <code>GMAIL_USER</code> and <code>GMAIL_APP_PASSWORD</code> in Render / <code>.env</code>.`;
+  }
+
+  document.getElementById("email-composer-modal")?.classList.remove("hidden");
+  updateEmailEngineBanner();
+}
+
+function closeEmailComposer() {
+  document.getElementById("email-composer-modal")?.classList.add("hidden");
+}
+
+function setComposerDelayDays(days) {
+  composerState.delayDays = days === 4 ? 4 : 5;
+  document.querySelectorAll("[data-delay]").forEach((btn) => {
+    btn.classList.toggle("active", Number(btn.dataset.delay) === composerState.delayDays);
+  });
+  const markBtn = document.getElementById("composer-mark-sent-btn");
+  if (markBtn) {
+    markBtn.textContent = composerState.isFollowUp
+      ? `✅ Mark Follow-Up Sent (+${composerState.delayDays}d)`
+      : `✅ Mark Sent (+${composerState.delayDays}d)`;
+  }
+}
+
+function syncComposerLinks() {
+  const to = (document.getElementById("composer-to")?.value || "").trim();
+  const subject = (document.getElementById("composer-subject")?.value || "").trim();
+  const body = (document.getElementById("composer-body")?.value || "").trim();
+
+  const hint = document.getElementById("composer-email-hint");
+  if (hint) {
+    if (!to) {
+      hint.textContent = "⚠️ No email on file yet — paste the founder/lab email here or click 'Find Founders & Email' first.";
+      hint.classList.remove("hidden");
+    } else if (composerState.confidence === "guessed") {
+      hint.textContent = "💡 MX-verified pattern guess — hover the email in Gmail Compose to double-check before hitting Send.";
+      hint.classList.remove("hidden");
+    } else {
+      hint.classList.add("hidden");
+    }
+  }
+
+  const gmailParams = new URLSearchParams();
+  gmailParams.set("view", "cm");
+  gmailParams.set("fs", "1");
+  if (to) gmailParams.set("to", to);
+  if (subject) gmailParams.set("su", subject);
+  if (body) gmailParams.set("body", body.slice(0, 1500));
+
+  const gmailLink = document.getElementById("composer-gmail-link");
+  if (gmailLink) gmailLink.href = `https://mail.google.com/mail/?${gmailParams.toString()}`;
+
+  const mailtoParts = [];
+  if (subject) mailtoParts.push(`subject=${encodeURIComponent(subject)}`);
+  if (body) mailtoParts.push(`body=${encodeURIComponent(body.slice(0, 1500))}`);
+  const mailtoLink = document.getElementById("composer-mailto-link");
+  if (mailtoLink) mailtoLink.href = `mailto:${encodeURIComponent(to).replace(/%40/g, "@")}${mailtoParts.length ? "?" + mailtoParts.join("&") : ""}`;
+}
+
+function onOpenGmailFromComposer() {
+  const notice = document.getElementById("composer-smtp-notice");
+  if (notice) {
+    notice.innerHTML = `📬 Gmail Compose opened in a new tab with your DeepSeek draft pre-filled! Once you click Send in Gmail, click <strong>✅ Mark Sent (+${composerState.delayDays}d)</strong> here so your 4–5 day update reminder is scheduled.`;
+  }
+}
+
+function copyComposerField(fieldId, btn) {
+  const val = document.getElementById(fieldId)?.value || "";
+  if (val) copyDirect(val, btn);
+}
+
+function copyComposerFull(btn) {
+  const sub = document.getElementById("composer-subject")?.value || "";
+  const body = document.getElementById("composer-body")?.value || "";
+  copyDirect(`Subject: ${sub}\n\n${body}`, btn);
+  showToast("📋 Subject + body copied!");
+}
+
+async function openComposerForContact(contactId, isFollowUp = false, forceRegenerate = false) {
+  showLoading(isFollowUp ? "Drafting 4–5 day follow-up check-in with DeepSeek..." : "Drafting company-tailored email with DeepSeek...");
+  try {
+    const endpoint = isFollowUp ? "/api/outreach/draft-followup" : "/api/outreach/draft-email";
+    const res = await fetchWithRetry(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ contactId, forceRegenerate, delayDays: composerState.delayDays || 5 }),
+      timeoutMs: 35000,
+    }, 0);
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || "Draft failed");
+    applyOutreachPayload(data);
+    _populateComposerModal(data, isFollowUp);
+  } catch (e) {
+    alert("Email draft notice: " + e.message);
+  } finally {
+    hideLoading();
+  }
+}
+
+async function openComposerForDirectoryItem(item) {
+  showLoading(`Tracking ${item.company_name || item.name} & drafting tailored email with DeepSeek...`);
+  try {
+    const res = await fetchWithRetry("/api/outreach/draft-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ item, delayDays: 5 }),
+      timeoutMs: 35000,
+    }, 0);
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || "Draft failed");
+    applyOutreachPayload(data);
+    _populateComposerModal(data, false);
+  } catch (e) {
+    alert("Email draft notice: " + e.message);
+  } finally {
+    hideLoading();
+  }
+}
+
+async function regenerateComposerDraft() {
+  if (!composerState.contactId) return;
+  await openComposerForContact(composerState.contactId, composerState.isFollowUp, true);
+}
+
+async function dispatchComposerEmail(mode = "direct") {
+  if (!composerState.contactId) return;
+  const to = (document.getElementById("composer-to")?.value || "").trim();
+  const subject = (document.getElementById("composer-subject")?.value || "").trim();
+  const body = (document.getElementById("composer-body")?.value || "").trim();
+
+  if (mode === "direct" && !to) {
+    alert("Please enter a valid recipient email address first.");
+    return;
+  }
+
+  if (mode === "direct") {
+    showLoading(`Sending email directly to ${to}...`);
+  }
+  try {
+    const res = await fetchWithRetry("/api/outreach/send-email", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contactId: composerState.contactId,
+        to,
+        subject,
+        body,
+        mode,
+        isFollowUp: composerState.isFollowUp,
+        delayDays: composerState.delayDays,
+      }),
+      timeoutMs: 25000,
+    }, 0);
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || "Send failed");
+
+    if (mode === "direct" && !data.sentDirect) {
+      const smtpNotice = document.getElementById("composer-smtp-notice");
+      if (smtpNotice) {
+        smtpNotice.innerHTML = `<span style="color:#fbbf24;">⚠️ ${escHtml(data.message)}</span>`;
+      }
+      showToast("ℹ️ Add GMAIL_USER + GMAIL_APP_PASSWORD or use 'Send via Gmail'");
+      return;
+    }
+
+    applyOutreachPayload(data);
+    closeEmailComposer();
+    if (data.sentDirect) {
+      showToast(`🚀 Email sent to ${to}! Follow-up scheduled in ${composerState.delayDays} days.`);
+    } else {
+      showToast(`✅ Marked sent! Follow-up reminder scheduled in ${composerState.delayDays} days.`);
+    }
+  } catch (e) {
+    alert("Send email error: " + e.message);
+  } finally {
+    hideLoading();
+  }
 }
 
 async function runOutreachRadarScan(dryRun = false) {
@@ -2774,6 +3249,7 @@ async function submitQuickAddLead() {
       const el = document.getElementById(id);
       if (el) el.value = "";
     });
+    setOutreachSubTab("queue");
     showToast(`✅ Added lead: ${companyName}`);
   } catch (e) {
     alert("Error adding lead: " + e.message);
@@ -2825,18 +3301,8 @@ function renderOutreachQuotas() {
 }
 
 // =========================================================================
-// FREE LIVE DIRECTORIES & 5-CARD OUTREACH KIT
-// (YC Summer 2026, Founder Emails, AI Startups, AI Research Labs, CSV I/O)
+// LIVE DIRECTORIES (YC S26, FOUNDERS, AI STARTUPS, RESEARCH LABS) INSIDE OUTREACH
 // =========================================================================
-
-let dirLoadedOnce = false;
-let dirData = { counts: {}, yc_s26: [], ai_startups: [], founder_contacts: [], researchers: [], last_synced: {} };
-let currentDirTab = "yc_s26";
-let dirHiringOnly = false;
-let dirBatchFilter = "all";
-let dirConfFilter = "all";
-let dirTopicFilter = "all";
-let dirPageLimit = 40;
 
 async function loadDirectoriesData() {
   try {
@@ -2881,19 +3347,11 @@ function applyDirectoriesPayload(data) {
   setElText("kit-bundle-labs", resCount.toLocaleString());
   setElText("kit-researchers", resCount.toLocaleString());
   setElText("kit-researchers-email", resEmails.toLocaleString());
-  setElText("header-dir-badge", (aiCount + resCount).toLocaleString());
+  setElText("outreach-dir-emails", (fcEmails + resEmails).toLocaleString());
 
-  renderDirectories();
-}
-
-function setDirTab(tab) {
-  currentDirTab = tab;
-  dirPageLimit = 40;
-  document.querySelectorAll("[data-dirtab]").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.dirtab === tab);
-  });
-  renderDirExtraFilters();
-  renderDirectories();
+  if (["yc_s26", "founders", "ai_startups", "researchers"].includes(currentOutreachSubTab)) {
+    renderDirectories();
+  }
 }
 
 function resetDirPageAndRender() {
@@ -2960,6 +3418,42 @@ function renderDirExtraFilters() {
   }
 }
 
+function draftMailForStartup(slug) {
+  const s = dirData.yc_s26.find((x) => x.slug === slug) || dirData.ai_startups.find((x) => x.slug === slug);
+  if (!s) return;
+  const fc = dirData.founder_contacts.find((c) => c.company_slug === slug);
+  openComposerForDirectoryItem({
+    company_name: s.name,
+    domain: s.domain,
+    one_liner: s.one_liner || s.long_description || "",
+    long_description: s.long_description || "",
+    yc_url: s.yc_url,
+    website: s.website,
+    matched_proof_hook: s.matched_proof_hook,
+    contact_name: fc?.name || `${s.name} Founder`,
+    role: fc?.role || "Founder",
+    email: fc?.email || "",
+    email_source: fc?.email_source || "none",
+    confidence: fc?.confidence || "missing",
+  });
+}
+
+function draftMailForFounder(contactId) {
+  const c = dirData.founder_contacts.find((x) => x.id === contactId);
+  if (!c) return;
+  const startup = dirData.yc_s26.find((x) => x.slug === c.company_slug) || dirData.ai_startups.find((x) => x.slug === c.company_slug);
+  openComposerForDirectoryItem({
+    ...c,
+    one_liner: c.one_liner || startup?.one_liner || startup?.long_description || "",
+  });
+}
+
+function draftMailForResearcher(researcherId) {
+  const r = dirData.researchers.find((x) => x.id === researcherId);
+  if (!r) return;
+  openComposerForDirectoryItem(r);
+}
+
 function renderDirectories() {
   const listEl = document.getElementById("dir-results-list");
   const metaEl = document.getElementById("dir-results-meta");
@@ -3012,14 +3506,18 @@ function renderDirectories() {
   const shown = items.slice(0, dirPageLimit);
   if (metaEl) {
     const syncIso = dirData.last_synced?.[currentDirTab === "founders" ? "founder_contacts" : currentDirTab];
-    metaEl.innerHTML = `<span>Showing <strong>${shown.length}</strong> of <strong>${items.length.toLocaleString()}</strong> results</span><span>${syncIso ? `Updated ${formatRelativeTime(syncIso)}` : "Tap Refresh Live Data to sync"}</span>`;
+    metaEl.innerHTML = `<span>Showing <strong>${shown.length}</strong> of <strong>${items.length.toLocaleString()}</strong> results</span><span>${syncIso ? `Updated ${formatRelativeTime(syncIso)}` : "Tap Sync Lists to refresh"}</span>`;
   }
 
   if (items.length === 0) {
-    listEl.innerHTML = `<div class="empty-state" style="grid-column:1 / -1;"><div class="empty-icon">📚</div><p>No items match your filters yet. Try clearing search or tapping <strong>↻ Refresh Live Data</strong>.</p></div>`;
+    listEl.innerHTML = `<div class="empty-state" style="grid-column:1 / -1;"><div class="empty-icon">📚</div><p>No items match your filters yet. Try clearing search or tapping <strong>↻ Sync Lists</strong>.</p></div>`;
     if (moreEl) moreEl.innerHTML = "";
     return;
   }
+
+  const startupBySlug = new Map();
+  for (const s of dirData.yc_s26) startupBySlug.set(s.slug, s);
+  for (const s of dirData.ai_startups) if (!startupBySlug.has(s.slug)) startupBySlug.set(s.slug, s);
 
   if (currentDirTab === "yc_s26" || currentDirTab === "ai_startups") {
     const foundersBySlug = new Map();
@@ -3034,14 +3532,12 @@ function renderDirectories() {
       const foundersHtml = fList.length
         ? fList.slice(0, 3).map((fc) => {
             const conf = (fc.confidence || "missing").toLowerCase();
-            const sub = encodeURIComponent(`AI / ML Engineer — ${s.name}`);
-            const gmailUrl = fc.email ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(fc.email)}&su=${sub}` : "";
             return `
-              <div style="font-size:0.75rem;color:#e2e8f0;display:flex;align-items:center;flex-wrap:wrap;gap:5px;padding:4px 0;border-top:1px solid rgba(255,255,255,0.05);">
+              <div class="dir-founder-chip-row">
                 <strong>${escHtml(fc.name)}</strong> <span style="color:var(--text-muted);">(${escHtml(fc.role)})</span>
-                ${fc.email ? `<span style="font-family:var(--font-mono);color:#38bdf8;">${escHtml(fc.email)}</span><button class="btn-copy-chip" onclick="copyDirect('${escHtml(fc.email)}', this)">Copy</button>` : `<span style="color:var(--text-muted);">no public email</span>`}
+                ${fc.email ? `<span style="font-family:var(--font-mono);color:#7dd3fc;">${escHtml(fc.email)}</span><button class="btn-copy-chip" onclick="copyDirect('${escHtml(fc.email)}', this)">Copy</button>` : `<span style="color:var(--text-muted);">no email yet</span>`}
                 <span class="conf-badge conf-${escHtml(conf)}">${escHtml(conf)}</span>
-                ${gmailUrl ? `<a href="${gmailUrl}" target="_blank" rel="noopener" class="kit-link-btn">Gmail ↗</a>` : ""}
+                <button class="kit-link-btn" onclick="draftMailForFounder('${escHtml(fc.id)}')">✍️ Draft</button>
               </div>`;
           }).join("")
         : "";
@@ -3058,12 +3554,13 @@ function renderDirectories() {
               <div class="dir-card-sub">${escHtml(s.locations || "Global / Remote")}${s.team_size ? ` · Team ${s.team_size}` : ""}${s.domain ? ` · ${escHtml(s.domain)}` : ""}</div>
             </div>
           </div>
-          <div class="dir-card-desc">${escHtml(s.one_liner || s.long_description || "")}</div>
+          <div class="dir-card-desc"><strong>What they build:</strong> ${escHtml(s.one_liner || s.long_description || "")}</div>
           ${foundersHtml ? `<div>${foundersHtml}</div>` : ""}
           <div class="dir-card-actions">
-            <button class="btn btn-primary btn-sm" onclick="enrichSingleDirCompany('${escHtml(s.slug)}')">🔎 ${fList.length ? "Re-scan" : "Find"} Founders &amp; Email</button>
-            <button class="btn btn-success btn-sm" onclick="sendStartupToRadar('${escHtml(s.slug)}')">+ Send to Radar</button>
-            ${s.website ? `<a href="${escHtml(s.website)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">Website ↗</a>` : ""}
+            <button class="btn btn-draft-ai btn-sm" onclick="draftMailForStartup('${escHtml(s.slug)}')">✍️ Draft Mail (DeepSeek)</button>
+            <button class="btn btn-outline btn-sm" onclick="enrichSingleDirCompany('${escHtml(s.slug)}')">🔎 ${fList.length ? "Re-scan" : "Find"} Email</button>
+            <button class="btn btn-success btn-sm" onclick="sendStartupToRadar('${escHtml(s.slug)}')">+ Queue</button>
+            ${s.website ? `<a href="${escHtml(s.website)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Site ↗</a>` : ""}
             ${s.yc_url ? `<a href="${escHtml(s.yc_url)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">YC ↗</a>` : ""}
           </div>
         </article>`;
@@ -3071,11 +3568,8 @@ function renderDirectories() {
   } else if (currentDirTab === "founders") {
     listEl.innerHTML = shown.map((c) => {
       const conf = (c.confidence || "missing").toLowerCase();
-      const sub = encodeURIComponent(`AI / ML Engineer — ${c.company_name}`);
-      const gmailUrl = c.email
-        ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(c.email)}&su=${sub}`
-        : `https://mail.google.com/mail/?view=cm&fs=1&su=${sub}`;
-      const confTip = conf === "guessed" ? 'title="MX-verified guess — paste & hover in Gmail Compose to check profile photo"' : "";
+      const confTip = conf === "guessed" ? 'title="MX-verified guess — check in Gmail Compose before sending"' : "";
+      const summary = c.one_liner || startupBySlug.get(c.company_slug)?.one_liner || "";
       return `
         <article class="dir-card">
           <div class="dir-card-head">
@@ -3088,15 +3582,16 @@ function renderDirectories() {
               <div class="dir-card-sub">${escHtml(c.role || "Founder")} @ <strong style="color:#e2e8f0;">${escHtml(c.company_name)}</strong>${c.is_hiring ? " · 🔥 Hiring" : ""}</div>
             </div>
           </div>
+          ${summary ? `<div class="dir-card-desc"><strong>What ${escHtml(c.company_name)} does:</strong> ${escHtml(summary)}</div>` : ""}
           <div class="outreach-contact-email-line">
-            <span>${c.email ? escHtml(c.email) : "No public email found yet"}</span>
+            <span style="color:${c.email ? "#7dd3fc" : "#94a3b8"};">${c.email ? escHtml(c.email) : "No public email found yet"}</span>
             ${c.email ? `<button class="btn-copy-chip" onclick="copyDirect('${escHtml(c.email)}', this)">📋 Copy</button>` : ""}
             ${c.email_source && c.email_source !== "none" ? `<span style="color:var(--text-muted);">(${escHtml(c.email_source)})</span>` : ""}
           </div>
           ${c.matched_proof_hook ? `<div class="outreach-hook-banner"><strong>Hook:</strong> ${escHtml(c.matched_proof_hook)}</div>` : ""}
           <div class="dir-card-actions">
-            <a href="${gmailUrl}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">✉️ Compose in Gmail</a>
-            <button class="btn btn-success btn-sm" onclick="sendFounderToRadar('${escHtml(c.id)}')">+ Send to Radar</button>
+            <button class="btn btn-draft-ai btn-sm" onclick="draftMailForFounder('${escHtml(c.id)}')">✍️ Draft Mail (DeepSeek)</button>
+            <button class="btn btn-success btn-sm" onclick="sendFounderToRadar('${escHtml(c.id)}')">+ Queue</button>
             ${c.linkedin_url ? `<a href="${escHtml(c.linkedin_url)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">LinkedIn ↗</a>` : ""}
             ${c.twitter_url ? `<a href="${escHtml(c.twitter_url)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">𝕏 ↗</a>` : ""}
           </div>
@@ -3105,10 +3600,6 @@ function renderDirectories() {
   } else if (currentDirTab === "researchers") {
     listEl.innerHTML = shown.map((r) => {
       const conf = (r.confidence || "missing").toLowerCase();
-      const sub = encodeURIComponent(`Prospective Research Intern / RA — ${r.topic || "AI"}`);
-      const gmailUrl = r.email
-        ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(r.email)}&su=${sub}`
-        : `https://mail.google.com/mail/?view=cm&fs=1&su=${sub}`;
       return `
         <article class="dir-card">
           <div class="dir-card-head">
@@ -3123,16 +3614,16 @@ function renderDirectories() {
           </div>
           <div class="dir-card-desc"><strong>Recent (${r.paper_year || 2026}):</strong> ${escHtml(r.recent_paper || "")}</div>
           <div class="outreach-contact-email-line">
-            <span>${r.email ? escHtml(r.email) : "Public email not scraped yet"}</span>
+            <span style="color:${r.email ? "#7dd3fc" : "#94a3b8"};">${r.email ? escHtml(r.email) : "Public email not scraped yet"}</span>
             ${r.email ? `<button class="btn-copy-chip" onclick="copyDirect('${escHtml(r.email)}', this)">📋 Copy</button>` : ""}
             <span class="conf-badge conf-${escHtml(conf)}">${escHtml(conf)}</span>
           </div>
           <div class="dir-apply-box"><strong>How to Apply:</strong> ${escHtml(r.how_to_apply || "")}</div>
           <div class="dir-card-actions">
-            <button class="btn btn-outline btn-sm" onclick="enrichSingleResearcher('${escHtml(r.id)}')">🔎 Find Email &amp; Lab Rules</button>
-            <a href="${gmailUrl}" target="_blank" rel="noopener" class="btn btn-primary btn-sm">✉️ Gmail</a>
-            <button class="btn btn-success btn-sm" onclick="sendResearcherToRadar('${escHtml(r.id)}')">+ Radar</button>
-            ${r.lab_url ? `<a href="${escHtml(r.lab_url)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Lab / Apply ↗</a>` : ""}
+            <button class="btn btn-draft-ai btn-sm" onclick="draftMailForResearcher('${escHtml(r.id)}')">✍️ Draft Mail (DeepSeek)</button>
+            <button class="btn btn-outline btn-sm" onclick="enrichSingleResearcher('${escHtml(r.id)}')">🔎 Find Email</button>
+            <button class="btn btn-success btn-sm" onclick="sendResearcherToRadar('${escHtml(r.id)}')">+ Queue</button>
+            ${r.lab_url ? `<a href="${escHtml(r.lab_url)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Lab ↗</a>` : ""}
             ${r.paper_url ? `<a href="${escHtml(r.paper_url)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Paper ↗</a>` : ""}
           </div>
         </article>`;
@@ -3158,7 +3649,7 @@ async function syncDirectoriesTask(task, limit = 30) {
     const data = await res.json();
     if (!res.ok || data.error) throw new Error(data.error || "Sync failed");
     applyDirectoriesPayload(data);
-    showToast(`✅ Directories updated (${data.counts?.ai_startups || 0} AI startups, ${data.counts?.founder_contacts || 0} founder contacts)`);
+    showToast(`✅ Lists updated (${data.counts?.ai_startups || 0} AI startups, ${data.counts?.founder_contacts || 0} founder contacts)`);
   } catch (e) {
     alert("Directory sync notice: " + e.message);
   } finally {
@@ -3202,7 +3693,7 @@ async function enrichSingleResearcher(researcherId) {
     if (!res.ok || data.error) throw new Error(data.error || "Lookup failed");
     applyDirectoriesPayload(data);
     const rec = data.result?.researcher;
-    showToast(rec?.email ? `✅ Found public email: ${rec.email}` : "ℹ️ Set SERPER_API_KEY for automated lab-page email lookup, or click Lab / Apply ↗");
+    showToast(rec?.email ? `✅ Found public email: ${rec.email}` : "ℹ️ Set SERPER_API_KEY for automated lab-page email lookup, or click Lab ↗");
   } catch (e) {
     alert("Researcher lookup notice: " + e.message);
   } finally {
@@ -3219,11 +3710,11 @@ async function _pushToRadar(payload, label) {
       timeoutMs: 12000,
     }, 1);
     const data = await res.json();
-    if (!res.ok || data.error) throw new Error(data.error || "Failed to add to radar");
+    if (!res.ok || data.error) throw new Error(data.error || "Failed to add to queue");
     applyOutreachPayload(data);
-    showToast(`📡 Added ${label} to Outreach Radar!`);
+    showToast(`📬 Added ${label} to Daily Queue!`);
   } catch (e) {
-    alert("Could not add to radar: " + e.message);
+    alert("Could not add to queue: " + e.message);
   }
 }
 
@@ -3234,7 +3725,7 @@ function sendStartupToRadar(slug) {
   _pushToRadar({
     company_name: s.name,
     domain: s.domain,
-    one_liner: s.one_liner,
+    one_liner: s.one_liner || s.long_description || "",
     yc_url: s.yc_url,
     website: s.website,
     matched_proof_hook: s.matched_proof_hook,
@@ -3249,7 +3740,8 @@ function sendStartupToRadar(slug) {
 function sendFounderToRadar(contactId) {
   const c = dirData.founder_contacts.find((x) => x.id === contactId);
   if (!c) return;
-  _pushToRadar(c, c.name);
+  const startup = dirData.yc_s26.find((x) => x.slug === c.company_slug) || dirData.ai_startups.find((x) => x.slug === c.company_slug);
+  _pushToRadar({ ...c, one_liner: c.one_liner || startup?.one_liner || "" }, c.name);
 }
 
 function sendResearcherToRadar(researcherId) {

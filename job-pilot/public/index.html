@@ -16,7 +16,7 @@
   <noscript>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   </noscript>
-  <link rel="stylesheet" href="/style.css?v=20261221a">
+  <link rel="stylesheet" href="/style.css?v=20261221c">
 </head>
 <body>
   <!-- Top Glass Header Navigation -->
@@ -48,14 +48,9 @@
           <span class="badge-count" id="header-jobs-badge">0</span>
         </button>
         <button class="tab-btn" data-view="outreach" role="tab" aria-selected="false">
-          <span class="tab-icon">📡</span>
-          <span class="tab-text">Radar</span>
+          <span class="tab-icon">📨</span>
+          <span class="tab-text">Outreach</span>
           <span class="badge-count" id="header-outreach-badge">0</span>
-        </button>
-        <button class="tab-btn" data-view="directories" role="tab" aria-selected="false">
-          <span class="tab-icon">📚</span>
-          <span class="tab-text">Directories</span>
-          <span class="badge-count" id="header-dir-badge">0</span>
         </button>
         <button class="tab-btn" data-view="history" role="tab" aria-selected="false">
           <span class="tab-icon">📜</span>
@@ -81,13 +76,9 @@
       <span class="mobile-badge" id="mobile-jobs-badge">0</span>
     </button>
     <button class="mobile-tab-btn" data-view="outreach">
-      <span class="mobile-tab-icon">📡</span>
-      <span class="mobile-tab-label">Radar</span>
+      <span class="mobile-tab-icon">📨</span>
+      <span class="mobile-tab-label">Outreach</span>
       <span class="mobile-badge" id="mobile-outreach-badge">0</span>
-    </button>
-    <button class="mobile-tab-btn" data-view="directories">
-      <span class="mobile-tab-icon">📚</span>
-      <span class="mobile-tab-label">Lists</span>
     </button>
     <button class="mobile-tab-btn" data-view="history">
       <span class="mobile-tab-icon">📜</span>
@@ -424,12 +415,12 @@
       </div>
     </main>
 
-    <!-- VIEW 4: Personal Outreach Radar (<24h Hiring Posts + Seed Funding + 20/Day Compose) -->
+    <!-- VIEW 4: Unified Outreach Hub (Daily Radar + Directories + DeepSeek Mailer + 4-5 Day Follow-Ups) -->
     <main id="view-outreach" class="view">
       <div class="outreach-top-bar">
         <div class="outreach-goal-panel">
           <div class="outreach-goal-header">
-            <span class="outreach-goal-title">📡 Daily Outreach Goal (IST)</span>
+            <span class="outreach-goal-title">📨 Daily Outreach Goal (IST)</span>
             <span id="outreach-sent-counter" class="outreach-sent-counter">0 / 20 Sent Today</span>
           </div>
           <div class="outreach-progress-track">
@@ -441,15 +432,19 @@
         <div class="outreach-mini-stats">
           <div class="outreach-stat-chip">
             <span class="outreach-stat-val" id="outreach-total-emailed">0</span>
-            <span class="outreach-stat-lbl">Total Emailed</span>
+            <span class="outreach-stat-lbl">Emailed</span>
+          </div>
+          <div class="outreach-stat-chip" style="cursor:pointer;" onclick="setOutreachSubTab('followups')" title="View 4-5 day follow-up check-ins">
+            <span class="outreach-stat-val stat-yellow" id="outreach-followups-due">0</span>
+            <span class="outreach-stat-lbl">Follow-Ups Due</span>
           </div>
           <div class="outreach-stat-chip">
             <span class="outreach-stat-val stat-green" id="outreach-reply-rate">0%</span>
             <span class="outreach-stat-lbl">Reply Rate</span>
           </div>
           <div class="outreach-stat-chip">
-            <span class="outreach-stat-val stat-blue" id="outreach-pending-high">0</span>
-            <span class="outreach-stat-lbl">Pending &ge;7/10</span>
+            <span class="outreach-stat-val stat-blue" id="outreach-dir-emails">0</span>
+            <span class="outreach-stat-lbl">Dir Emails</span>
           </div>
         </div>
 
@@ -460,47 +455,181 @@
           <button class="btn btn-outline btn-sm" onclick="runOutreachRadarScan(true)" title="Test pipeline offline with mock RSS + Serper payloads">
             🧪 Dry-Run
           </button>
+          <button id="btn-dir-sync-all" class="btn btn-outline btn-sm" onclick="syncDirectoriesTask('sync-all', 40)" title="Refresh live YC, AI Startups, Founders & OpenAlex Labs">
+            ↻ Sync Lists
+          </button>
           <button class="btn btn-success btn-sm" onclick="openQuickAddLeadModal()">
-            + Quick Add Lead
+            + Quick Add
+          </button>
+          <button class="btn btn-ghost btn-sm" onclick="openImportCsvModal()">
+            ↑ CSV
           </button>
         </div>
       </div>
 
-      <!-- Filter & Search Controls -->
+      <!-- Email Engine & DeepSeek Status Strip -->
+      <div id="outreach-engine-bar" class="outreach-engine-bar">
+        <span id="outreach-deepseek-pill" class="engine-pill engine-pill-ready">✨ DeepSeek Drafter: Checking...</span>
+        <span id="outreach-smtp-pill" class="engine-pill engine-pill-info">📧 Gmail Web Pre-filled Ready</span>
+        <span class="engine-hint">Draft company-tailored emails with DeepSeek, send via Gmail (or direct SMTP), and follow up automatically in 4–5 days.</span>
+      </div>
+
+      <!-- Compact 5-Card Free Outreach Kit Strip -->
+      <section class="kit-cards-grid kit-cards-compact">
+        <article class="kit-card" onclick="setOutreachSubTab('yc_s26')">
+          <div class="kit-card-title">YC Summer 2026</div>
+          <div class="kit-card-metric"><strong id="kit-yc-s26-emails">0</strong> emails · <span id="kit-yc-s26-startups">0</span> startups</div>
+          <div class="kit-card-footer">
+            <span class="kit-free-badge">₹0 · Live YC</span>
+            <span class="kit-card-actions" onclick="event.stopPropagation()">
+              <a href="/api/directories/export/yc_s26_founders.csv" class="kit-link-btn">CSV ↓</a>
+              <button class="kit-link-btn" onclick="setOutreachSubTab('yc_s26')">Open →</button>
+            </span>
+          </div>
+        </article>
+
+        <article class="kit-card" onclick="setOutreachSubTab('founders')">
+          <div class="kit-card-title">AI Founder Emails</div>
+          <div class="kit-card-metric"><strong id="kit-founder-contacts">0</strong> contacts (<span id="kit-founder-emails">0</span> email)</div>
+          <div class="kit-card-footer">
+            <span class="kit-free-badge">₹0 · Waterfall</span>
+            <span class="kit-card-actions" onclick="event.stopPropagation()">
+              <a href="/api/directories/export/founders.csv" class="kit-link-btn">CSV ↓</a>
+              <button class="kit-link-btn" onclick="setOutreachSubTab('founders')">Open →</button>
+            </span>
+          </div>
+        </article>
+
+        <article class="kit-card" onclick="setOutreachSubTab('ai_startups')">
+          <div class="kit-card-title">AI Startup Directory</div>
+          <div class="kit-card-metric"><strong id="kit-ai-startups">0</strong> startups (<span id="kit-ai-hiring">0</span> hiring)</div>
+          <div class="kit-card-footer">
+            <span class="kit-free-badge">₹0 · Live API</span>
+            <span class="kit-card-actions" onclick="event.stopPropagation()">
+              <a href="/api/directories/export/ai_startups.csv" class="kit-link-btn">CSV ↓</a>
+              <button class="kit-link-btn" onclick="setOutreachSubTab('ai_startups')">Open →</button>
+            </span>
+          </div>
+        </article>
+
+        <article class="kit-card kit-card-bundle">
+          <div class="kit-card-title">
+            <span>AI Outreach Kit</span>
+            <span class="kit-bundle-tag">Bundle</span>
+          </div>
+          <div class="kit-card-metric">
+            <strong id="kit-bundle-founders">0</strong> contacts · <strong id="kit-bundle-startups">0</strong> startups · <strong id="kit-bundle-labs">0</strong> labs
+          </div>
+          <div class="kit-card-footer">
+            <span class="kit-free-badge">₹0 · Full CSV</span>
+            <span class="kit-card-actions">
+              <button class="kit-link-btn" onclick="openImportCsvModal()">Import ↑</button>
+              <a href="/api/directories/export/bundle.csv" class="kit-link-btn">Bundle ↓</a>
+            </span>
+          </div>
+        </article>
+
+        <article class="kit-card" onclick="setOutreachSubTab('researchers')">
+          <div class="kit-card-title">AI Research Labs</div>
+          <div class="kit-card-metric"><strong id="kit-researchers">0</strong> PIs (<span id="kit-researchers-email">0</span> email)</div>
+          <div class="kit-card-footer">
+            <span class="kit-free-badge">₹0 · OpenAlex</span>
+            <span class="kit-card-actions" onclick="event.stopPropagation()">
+              <a href="/api/directories/export/researchers.csv" class="kit-link-btn">CSV ↓</a>
+              <button class="kit-link-btn" onclick="setOutreachSubTab('researchers')">Open →</button>
+            </span>
+          </div>
+        </article>
+      </section>
+
+      <!-- Unified 6 Sub-Tabs Bar -->
       <section class="filter-panel" style="margin-top:12px;">
-        <div class="search-bar-wrap">
-          <span class="search-icon">🔎</span>
-          <input type="text" id="outreach-search-input" class="search-input" placeholder="Search company, role, contact name, summary, or proof hook..." oninput="renderOutreachLeads()">
+        <div class="tracker-filter-bar outreach-subtab-bar" role="tablist">
+          <button class="filter-tab active" data-otab="queue" onclick="setOutreachSubTab('queue')">
+            📬 Daily Queue (<span id="otab-queue-count">0</span>)
+          </button>
+          <button class="filter-tab" data-otab="followups" onclick="setOutreachSubTab('followups')">
+            ⏰ Follow-Ups 4–5d (<span id="otab-followups-count">0</span>)
+          </button>
+          <button class="filter-tab" data-otab="yc_s26" onclick="setOutreachSubTab('yc_s26')">🚀 YC Summer 2026</button>
+          <button class="filter-tab" data-otab="founders" onclick="setOutreachSubTab('founders')">👤 Founder Emails</button>
+          <button class="filter-tab" data-otab="ai_startups" onclick="setOutreachSubTab('ai_startups')">🤖 AI Startups</button>
+          <button class="filter-tab" data-otab="researchers" onclick="setOutreachSubTab('researchers')">🎓 Research Labs</button>
         </div>
 
-        <div class="filter-pills-container">
-          <div class="pill-group-row">
-            <span class="pill-group-label">SIGNAL:</span>
-            <div class="pill-scroll-list outreach-signal-tabs">
-              <button class="filter-pill active" data-osignal="all" onclick="setOutreachSignalFilter('all')">🌐 All Signals</button>
-              <button class="filter-pill" data-osignal="hiring_post" onclick="setOutreachSignalFilter('hiring_post')">⚡ Hiring Posts (&lt;24h)</button>
-              <button class="filter-pill" data-osignal="seed_funding" onclick="setOutreachSignalFilter('seed_funding')">🌱 Seed Funding</button>
+        <!-- SUB-CONTROLS: Daily Queue -->
+        <div id="outreach-controls-queue">
+          <div class="search-bar-wrap" style="margin-top:8px;">
+            <span class="search-icon">🔎</span>
+            <input type="text" id="outreach-search-input" class="search-input" placeholder="Search company, summary, role, contact email, or proof hook..." oninput="renderOutreachLeads()">
+          </div>
+          <div class="filter-pills-container">
+            <div class="pill-group-row">
+              <span class="pill-group-label">SIGNAL:</span>
+              <div class="pill-scroll-list outreach-signal-tabs">
+                <button class="filter-pill active" data-osignal="all" onclick="setOutreachSignalFilter('all')">🌐 All Signals</button>
+                <button class="filter-pill" data-osignal="hiring_post" onclick="setOutreachSignalFilter('hiring_post')">⚡ Hiring Posts (&lt;24h)</button>
+                <button class="filter-pill" data-osignal="seed_funding" onclick="setOutreachSignalFilter('seed_funding')">🌱 Seed Funding</button>
+              </div>
+            </div>
+            <div class="pill-group-row">
+              <span class="pill-group-label">STATUS:</span>
+              <div class="pill-scroll-list outreach-status-pills">
+                <button class="filter-pill active" data-ostatus="new" onclick="setOutreachStatusFilter('new')">📬 To Contact</button>
+                <button class="filter-pill" data-ostatus="followup_due" onclick="setOutreachStatusFilter('followup_due')">⏰ Follow-Up Due</button>
+                <button class="filter-pill" data-ostatus="emailed" onclick="setOutreachStatusFilter('emailed')">✉️ Emailed</button>
+                <button class="filter-pill" data-ostatus="replied" onclick="setOutreachStatusFilter('replied')">💬 Replied</button>
+                <button class="filter-pill" data-ostatus="skipped" onclick="setOutreachStatusFilter('skipped')">⏭️ Skipped</button>
+                <button class="filter-pill" data-ostatus="all" onclick="setOutreachStatusFilter('all')">All</button>
+              </div>
             </div>
           </div>
+        </div>
 
-          <div class="pill-group-row">
-            <span class="pill-group-label">STATUS:</span>
-            <div class="pill-scroll-list outreach-status-pills">
-              <button class="filter-pill active" data-ostatus="new" onclick="setOutreachStatusFilter('new')">📬 To Contact</button>
-              <button class="filter-pill" data-ostatus="emailed" onclick="setOutreachStatusFilter('emailed')">✉️ Emailed</button>
-              <button class="filter-pill" data-ostatus="replied" onclick="setOutreachStatusFilter('replied')">💬 Replied</button>
-              <button class="filter-pill" data-ostatus="skipped" onclick="setOutreachStatusFilter('skipped')">⏭️ Skipped</button>
-              <button class="filter-pill" data-ostatus="all" onclick="setOutreachStatusFilter('all')">All</button>
-            </div>
+        <!-- SUB-CONTROLS: Follow-Ups (4-5 Days) -->
+        <div id="outreach-controls-followups" class="hidden">
+          <div class="search-bar-wrap" style="margin-top:8px;">
+            <span class="search-icon">🔎</span>
+            <input type="text" id="followup-search-input" class="search-input" placeholder="Search emailed companies or contacts awaiting 4–5 day follow-up..." oninput="renderFollowupQueue()">
           </div>
+          <div class="dir-filter-row">
+            <button class="filter-pill active" data-fufilter="all" onclick="setFollowupFilter('all')">All Scheduled</button>
+            <button class="filter-pill" data-fufilter="due" onclick="setFollowupFilter('due')">⏰ Due / Overdue Now</button>
+            <button class="filter-pill" data-fufilter="upcoming" onclick="setFollowupFilter('upcoming')">📅 Upcoming (Next 4–5d)</button>
+          </div>
+        </div>
+
+        <!-- SUB-CONTROLS: Directories (YC S26, Founders, AI Startups, Research Labs) -->
+        <div id="outreach-controls-dir" class="hidden">
+          <div class="search-bar-wrap" style="margin-top:8px;">
+            <span class="search-icon">🔎</span>
+            <input type="text" id="dir-search-input" class="search-input" placeholder="Search company, founder, what it builds, email, university, country, or research topic..." oninput="resetDirPageAndRender()">
+          </div>
+          <div class="dir-filter-row" id="dir-extra-filters"></div>
         </div>
       </section>
 
-      <div id="outreach-leads-list" class="outreach-leads-grid">
-        <div class="empty-state">
-          <div class="empty-icon">📡</div>
-          <p>Loading Outreach Radar leads...</p>
+      <!-- PANEL: Daily Queue -->
+      <div id="outreach-panel-queue">
+        <div id="outreach-leads-list" class="outreach-leads-grid">
+          <div class="empty-state">
+            <div class="empty-icon">📨</div>
+            <p>Loading Outreach leads...</p>
+          </div>
         </div>
+      </div>
+
+      <!-- PANEL: Follow-Ups (4-5 Days) -->
+      <div id="outreach-panel-followups" class="hidden">
+        <div id="followup-meta" class="dir-results-meta"></div>
+        <div id="followup-queue-list" class="outreach-leads-grid"></div>
+      </div>
+
+      <!-- PANEL: Directories -->
+      <div id="outreach-panel-dir" class="hidden">
+        <div id="dir-results-meta" class="dir-results-meta"></div>
+        <div id="dir-results-list" class="dir-results-grid"></div>
+        <div id="dir-load-more-wrap" style="text-align:center;margin-top:14px;"></div>
       </div>
     </main>
 
@@ -508,8 +637,8 @@
     <main id="view-quotas" class="view">
       <div class="view-header-row">
         <div>
-          <h2>⚙️ Free-Tier API Quotas &amp; Radar Setup</h2>
-          <p class="view-sub">₹0/month usage guardrails, active Serper dorks, RSS feeds, and candidate proof points</p>
+          <h2>⚙️ Free-Tier API Quotas &amp; Outreach Setup</h2>
+          <p class="view-sub">₹0/month usage guardrails, DeepSeek/SMTP status, active Serper dorks, RSS feeds, and candidate proof points</p>
         </div>
         <button class="btn btn-ghost btn-sm" onclick="loadOutreachData()">↻ Refresh Quotas</button>
       </div>
@@ -520,7 +649,7 @@
       </section>
 
       <section class="step-section-box">
-        <div class="step-box-title" style="color:#34d399;margin-bottom:8px;">🎯 Active Resume Proof Points (for matched_proof_hook)</div>
+        <div class="step-box-title" style="color:#34d399;margin-bottom:8px;">🎯 Active Resume Proof Points (for matched_proof_hook &amp; DeepSeek emails)</div>
         <div id="outreach-proof-points" class="quota-info-list"></div>
       </section>
 
@@ -535,115 +664,87 @@
       </section>
     </main>
 
-    <!-- VIEW 6: Free Live Directories & Outreach Kit (YC S26, AI Founders, AI Startups, AI Research Labs) -->
-    <main id="view-directories" class="view">
-      <div class="view-header-row">
-        <div>
-          <h2>📚 Free Outreach Directories &amp; Research Kit</h2>
-          <p class="view-sub">Live public sources (YC OSS API, YC founder pages, company websites &amp; OpenAlex labs abroad) — zero paywalls, honest email confidence, CSV export &amp; import</p>
+  </div> <!-- /app-shell -->
+
+  <!-- ========================================================================= -->
+  <!-- MODAL: DEEPSEEK EMAIL COMPOSER (Initial Outreach + 4-5 Day Follow-Up)     -->
+  <!-- ========================================================================= -->
+  <div id="email-composer-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" onclick="closeEmailComposer()"></div>
+    <div class="modal-dialog composer-dialog">
+      <div class="modal-header-sticky">
+        <div class="modal-top-bar">
+          <div class="modal-heading-group">
+            <h2 id="composer-title" class="flow-title">✍️ Draft Outreach Email</h2>
+            <div id="composer-subtitle" class="flow-company">Company · Recipient</div>
+          </div>
+          <button class="modal-close-circle" onclick="closeEmailComposer()" title="Close">✕</button>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button id="btn-dir-sync-all" class="btn btn-primary btn-sm" onclick="syncDirectoriesTask('sync-all', 40)">↻ Refresh Live Data</button>
-          <button class="btn btn-outline btn-sm" onclick="openImportCsvModal()">↑ Import CSV</button>
+        <div class="flow-meta-banner" style="margin-bottom:0;">
+          <span id="composer-mode-badge" class="meta-pill pill-role">Initial Outreach</span>
+          <span id="composer-model-badge" class="meta-pill pill-match">✨ DeepSeek API</span>
+          <span id="composer-conf-badge" class="conf-badge conf-missing">missing</span>
         </div>
       </div>
 
-      <!-- 5 Kit Overview Cards (Free ₹0 counterparts) -->
-      <section class="kit-cards-grid">
-        <article class="kit-card" onclick="setDirTab('yc_s26')">
-          <div class="kit-card-title">YC Summer 2026 Founder Emails</div>
-          <div class="kit-card-desc">Real founders &amp; public emails from Y Combinator's Summer 2026 batch.</div>
-          <div class="kit-card-metric"><strong id="kit-yc-s26-emails">0</strong> founder emails · <span id="kit-yc-s26-startups">0</span> startups</div>
-          <div class="kit-card-footer">
-            <span class="kit-free-badge">₹0 · Live YC</span>
-            <span class="kit-card-actions" onclick="event.stopPropagation()">
-              <a href="/api/directories/export/yc_s26_founders.csv" class="kit-link-btn">CSV ↓</a>
-              <button class="kit-link-btn" onclick="setDirTab('yc_s26')">Browse →</button>
-            </span>
-          </div>
-        </article>
+      <div class="modal-body-scrollable" style="padding:14px 16px;">
+        <div id="composer-summary-box" class="composer-context-box"></div>
 
-        <article class="kit-card" onclick="setDirTab('founders')">
-          <div class="kit-card-title">AI Founder Emails</div>
-          <div class="kit-card-desc">Public &amp; MX-verified founder contacts at YC AI/ML/CV startups + CSV imports.</div>
-          <div class="kit-card-metric"><strong id="kit-founder-contacts">0</strong> founder contacts (<span id="kit-founder-emails">0</span> with email)</div>
-          <div class="kit-card-footer">
-            <span class="kit-free-badge">₹0 · Waterfall</span>
-            <span class="kit-card-actions" onclick="event.stopPropagation()">
-              <a href="/api/directories/export/founders.csv" class="kit-link-btn">CSV ↓</a>
-              <button class="kit-link-btn" onclick="setDirTab('founders')">Browse →</button>
-            </span>
+        <div class="composer-field">
+          <label class="composer-label" for="composer-to">To Email</label>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input id="composer-to" type="email" class="search-input" placeholder="founder@company.com (enter or paste email)" oninput="syncComposerLinks()">
+            <button type="button" class="btn-copy-chip" onclick="copyComposerField('composer-to', this)">Copy</button>
           </div>
-        </article>
-
-        <article class="kit-card" onclick="setDirTab('ai_startups')">
-          <div class="kit-card-title">AI Startup Directory</div>
-          <div class="kit-card-desc">Funded AI startups to apply to, with what each one builds &amp; hiring status.</div>
-          <div class="kit-card-metric"><strong id="kit-ai-startups">0</strong> AI startups (<span id="kit-ai-hiring">0</span> hiring)</div>
-          <div class="kit-card-footer">
-            <span class="kit-free-badge">₹0 · Live API</span>
-            <span class="kit-card-actions" onclick="event.stopPropagation()">
-              <a href="/api/directories/export/ai_startups.csv" class="kit-link-btn">CSV ↓</a>
-              <button class="kit-link-btn" onclick="setDirTab('ai_startups')">Browse →</button>
-            </span>
-          </div>
-        </article>
-
-        <article class="kit-card kit-card-bundle">
-          <div class="kit-card-title">
-            <span>AI Outreach Kit</span>
-            <span class="kit-bundle-tag">Bundle</span>
-          </div>
-          <div class="kit-card-desc">All founder contacts, AI startups &amp; research labs together in one CSV.</div>
-          <div class="kit-card-metric">
-            <strong id="kit-bundle-founders">0</strong> contacts · <strong id="kit-bundle-startups">0</strong> startups · <strong id="kit-bundle-labs">0</strong> labs
-          </div>
-          <div class="kit-card-footer">
-            <span class="kit-free-badge">₹0 · Included</span>
-            <span class="kit-card-actions">
-              <button class="kit-link-btn" onclick="openImportCsvModal()">Import ↑</button>
-              <a href="/api/directories/export/bundle.csv" class="kit-link-btn">Download Bundle ↓</a>
-            </span>
-          </div>
-        </article>
-
-        <article class="kit-card" onclick="setDirTab('researchers')">
-          <div class="kit-card-title">AI Research Directory</div>
-          <div class="kit-card-desc">AI researchers at labs abroad (OpenAlex), public email lookup &amp; how to apply.</div>
-          <div class="kit-card-metric"><strong id="kit-researchers">0</strong> AI researchers (<span id="kit-researchers-email">0</span> email)</div>
-          <div class="kit-card-footer">
-            <span class="kit-free-badge">₹0 · OpenAlex</span>
-            <span class="kit-card-actions" onclick="event.stopPropagation()">
-              <a href="/api/directories/export/researchers.csv" class="kit-link-btn">CSV ↓</a>
-              <button class="kit-link-btn" onclick="setDirTab('researchers')">Browse →</button>
-            </span>
-          </div>
-        </article>
-      </section>
-
-      <!-- Directory Sub-Tabs & Filter Bar -->
-      <section class="filter-panel" style="margin-top:14px;">
-        <div class="tracker-filter-bar" style="margin-bottom:10px;">
-          <button class="filter-tab active" data-dirtab="yc_s26" onclick="setDirTab('yc_s26')">🚀 YC Summer 2026</button>
-          <button class="filter-tab" data-dirtab="founders" onclick="setDirTab('founders')">📬 Founder Emails</button>
-          <button class="filter-tab" data-dirtab="ai_startups" onclick="setDirTab('ai_startups')">🤖 AI Startups</button>
-          <button class="filter-tab" data-dirtab="researchers" onclick="setDirTab('researchers')">🎓 AI Research Labs</button>
+          <div id="composer-email-hint" class="composer-hint hidden"></div>
         </div>
 
-        <div class="search-bar-wrap">
-          <span class="search-icon">🔎</span>
-          <input type="text" id="dir-search-input" class="search-input" placeholder="Search company, founder, what it builds, university, country, or research topic..." oninput="resetDirPageAndRender()">
+        <div class="composer-field">
+          <label class="composer-label" for="composer-subject">Subject</label>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input id="composer-subject" type="text" class="search-input" placeholder="Subject line..." oninput="syncComposerLinks()">
+            <button type="button" class="btn-copy-chip" onclick="copyComposerField('composer-subject', this)">Copy</button>
+          </div>
         </div>
 
-        <div class="dir-filter-row" id="dir-extra-filters"></div>
-      </section>
+        <div class="composer-field">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+            <label class="composer-label" for="composer-body" style="margin-bottom:0;">Email Body (editable)</label>
+            <button type="button" class="btn btn-ghost btn-sm" id="composer-regen-btn" onclick="regenerateComposerDraft()">↻ Regenerate with DeepSeek</button>
+          </div>
+          <textarea id="composer-body" rows="7" class="search-input composer-textarea" placeholder="Drafting tailored email with DeepSeek..." oninput="syncComposerLinks()"></textarea>
+        </div>
 
-      <div id="dir-results-meta" class="dir-results-meta"></div>
-      <div id="dir-results-list" class="dir-results-grid"></div>
-      <div id="dir-load-more-wrap" style="text-align:center;margin-top:14px;"></div>
-    </main>
+        <div class="composer-followup-row">
+          <span class="composer-label" style="margin:0;">⏰ Follow-up / Update Check Reminder:</span>
+          <div class="composer-delay-pills">
+            <button type="button" class="filter-pill" data-delay="4" onclick="setComposerDelayDays(4)">In 4 days</button>
+            <button type="button" class="filter-pill active" data-delay="5" onclick="setComposerDelayDays(5)">In 5 days</button>
+          </div>
+        </div>
 
-  </div> <!-- /app-shell -->
+        <div id="composer-smtp-notice" class="composer-smtp-notice"></div>
+      </div>
+
+      <div class="modal-footer-sticky composer-footer">
+        <button type="button" id="composer-send-smtp-btn" class="btn btn-primary btn-sm" onclick="dispatchComposerEmail('direct')">
+          🚀 Send Directly (Gmail SMTP)
+        </button>
+        <a id="composer-gmail-link" href="#" target="_blank" rel="noopener" class="btn btn-success btn-sm" onclick="onOpenGmailFromComposer()">
+          ✉️ Send via Gmail (Pre-filled)
+        </a>
+        <a id="composer-mailto-link" href="#" class="btn btn-outline btn-sm">
+          📧 Mail App
+        </a>
+        <button type="button" class="btn btn-outline btn-sm" onclick="copyComposerFull(this)">
+          📋 Copy
+        </button>
+        <button type="button" id="composer-mark-sent-btn" class="btn btn-ghost btn-sm" onclick="dispatchComposerEmail('gmail_web')">
+          ✅ Mark Sent (+5d)
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- Import CSV Modal -->
   <div id="import-csv-modal" class="modal hidden" role="dialog" aria-modal="true">
@@ -821,6 +922,6 @@
   <!-- Toast Notification Container -->
   <div id="toast-container" class="toast-container"></div>
 
-  <script src="/app.js?v=20261221a"></script>
+  <script src="/app.js?v=20261221c"></script>
 </body>
 </html>

@@ -374,14 +374,23 @@ export function importCsvIntoDirectories(dataset, csvText) {
   return { imported, ...getDirectoriesPayload(s) };
 }
 
-export function sendItemToOutreachRadar(item, pythonBin = "python") {
+export function ensureOutreachContactForDirectoryItem(item, pythonBin = "python") {
   const outreach = loadOutreachState(pythonBin);
   const companyName = String(item.company_name || item.institution || item.name || "Startup").trim();
   const domain = String(item.company_domain || item.domain || "").trim().toLowerCase() || null;
-  const sourceUrl = String(item.source_url || item.yc_url || item.lab_url || item.paper_url || item.website || `https://directory.local/${Date.now()}`).trim();
-  const summary = String(item.one_liner || item.how_to_apply || item.recent_paper || companyName).trim();
-  const roleMentioned = String(item.role_mentioned || (item.institution ? `Research Intern / RA (${item.topic || "AI"})` : "Founding / AI Engineer")).trim();
-  const proofHook = String(item.matched_proof_hook || "Shipped 5 offline CV apps at <50ms & $0 GPU; cut SSD MobileNet V2 97.4%").trim();
+  const sourceUrl = String(item.source_url || item.yc_url || item.lab_url || item.paper_url || item.website || `https://directory.local/${companyName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`).trim();
+  const summaryParts = [];
+  if (item.one_liner) summaryParts.push(String(item.one_liner).trim());
+  else if (item.long_description) summaryParts.push(String(item.long_description).trim().slice(0, 260));
+  if (item.topic) summaryParts.push(`Research focus: ${String(item.topic).trim()}`);
+  if (item.recent_paper) summaryParts.push(`Recent paper (${item.paper_year || 2026}): ${String(item.recent_paper).trim()}`);
+  const summary = summaryParts.join(" · ") || String(item.how_to_apply || companyName).trim();
+  const roleMentioned = String(
+    item.role_mentioned || (item.institution ? `Research Intern / RA (${item.topic || "AI"})` : "Founding / AI Engineer")
+  ).trim();
+  const proofHook = String(
+    item.matched_proof_hook || "Shipped 5 offline CV apps at <50ms & $0 GPU; cut SSD MobileNet V2 97.4%"
+  ).trim();
 
   let company = outreach.companies.find(
     (c) => (domain && (c.domain || "").toLowerCase() === domain) || c.name.toLowerCase() === companyName.toLowerCase()
@@ -395,6 +404,11 @@ export function sendItemToOutreachRadar(item, pythonBin = "python") {
       known_email_pattern: null,
     };
     outreach.companies.push(company);
+  } else {
+    if (domain && !company.domain) company.domain = domain;
+    if (summary && (!company.one_line_summary || company.one_line_summary === companyName)) {
+      company.one_line_summary = summary;
+    }
   }
 
   let signal = outreach.signals.find((s) => s.source_url === sourceUrl);
@@ -410,18 +424,25 @@ export function sendItemToOutreachRadar(item, pythonBin = "python") {
       role_mentioned: roleMentioned,
       relevance_score: 9,
       matched_proof_hook: proofHook,
+      how_to_apply: item.how_to_apply || "",
+      recent_paper: item.recent_paper || "",
       published_at: new Date().toISOString(),
     };
     outreach.signals.unshift(signal);
+  } else {
+    if (item.how_to_apply && !signal.how_to_apply) signal.how_to_apply = String(item.how_to_apply);
+    if (item.recent_paper && !signal.recent_paper) signal.recent_paper = String(item.recent_paper);
   }
 
-  const contactName = String(item.contact_name || (item.role ? item.name : (item.institution ? item.name : `${companyName} Founder`))).trim();
+  const contactName = String(
+    item.contact_name || (item.role ? item.name : item.institution ? item.name : `${companyName} Founder`)
+  ).trim();
   const contactEmail = String(item.email || "").trim().toLowerCase() || null;
-  const existingCt = outreach.contacts.find(
+  let contact = outreach.contacts.find(
     (c) => c.company_id === company.id && c.name.toLowerCase() === contactName.toLowerCase()
   );
-  if (!existingCt) {
-    outreach.contacts.push({
+  if (!contact) {
+    contact = {
       id: randomUUID(),
       company_id: company.id,
       signal_id: signal.id,
@@ -433,9 +454,24 @@ export function sendItemToOutreachRadar(item, pythonBin = "python") {
       status: "new",
       notes: item.how_to_apply ? `Apply: ${item.how_to_apply}` : "",
       emailed_at: null,
-    });
+      followup_delay_days: 5,
+      followup_due_at: null,
+      followup_count: 0,
+    };
+    outreach.contacts.push(contact);
+  } else {
+    if (contactEmail && !contact.email) {
+      contact.email = contactEmail;
+      contact.email_source = item.email_source || "manual";
+      contact.confidence = item.confidence || "verified";
+    }
+    if (!contact.signal_id) contact.signal_id = signal.id;
   }
 
   saveOutreachState(outreach);
-  return buildOutreachPayload(outreach);
+  return { contact, signal, company, payload: buildOutreachPayload(outreach) };
+}
+
+export function sendItemToOutreachRadar(item, pythonBin = "python") {
+  return ensureOutreachContactForDirectoryItem(item, pythonBin).payload;
 }
