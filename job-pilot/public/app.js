@@ -18,7 +18,23 @@ let currentRoleFilter = "all";  // "all", "Computer Vision", "Machine Learning",
 let currentTimeFilter = "all";  // "all", "24h", "3d", "7d"
 let currentTypeFilter = "all";  // "all", "fulltime", "internship", "contract"
 let currentSourceFilter = "all"; // "all", "direct-ats", "simplify_github", "unstop", etc.
+let savedOnlyFilter = false;
 let searchQuery = "";
+let jobsViewMode = (() => {
+  try {
+    return localStorage.getItem("job_pilot_view_mode") || "list";
+  } catch {
+    return "list";
+  }
+})();
+let savedJobIds = (() => {
+  try {
+    const raw = JSON.parse(localStorage.getItem("job_pilot_saved_jobs") || "[]");
+    return new Set(Array.isArray(raw) ? raw : []);
+  } catch {
+    return new Set();
+  }
+})();
 
 function isActiveFeedJob(j) {
   const st = (j?._status || "new").toLowerCase();
@@ -57,6 +73,9 @@ const CANDIDATE_PROFILE = {
 const CACHE_KEY = "job_pilot_cache_v2";
 
 document.addEventListener("DOMContentLoaded", () => {
+  initTheme();
+  initJobsViewMode();
+  updateSavedCountUI();
   initNavigation();
   // 1. Instant 0ms Paint: restore cached jobs, stats & profile from local storage
   loadFromLocalCache();
@@ -67,6 +86,110 @@ document.addEventListener("DOMContentLoaded", () => {
   // 4. Load Live Directories counts in background
   loadDirectoriesData();
 });
+
+// --- Theme Toggle (Warm Paper Light / Deep Space Dark) ---
+function initTheme() {
+  const saved = (() => {
+    try { return localStorage.getItem("job_pilot_theme"); } catch { return null; }
+  })();
+  const theme = saved === "light" || saved === "dark" ? saved : "dark";
+  document.documentElement.setAttribute("data-theme", theme);
+  updateThemeButton(theme);
+}
+
+function toggleTheme() {
+  const cur = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+  const next = cur === "light" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", next);
+  try { localStorage.setItem("job_pilot_theme", next); } catch {}
+  updateThemeButton(next);
+  showToast(next === "light" ? "☀️ Warm paper light theme enabled" : "🌙 Deep space dark theme enabled");
+}
+
+function updateThemeButton(theme) {
+  const icon = document.getElementById("theme-toggle-icon");
+  const btn = document.getElementById("theme-toggle-btn");
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (icon) icon.textContent = theme === "light" ? "🌙" : "☀️";
+  if (btn) btn.title = theme === "light" ? "Switch to dark theme" : "Switch to warm paper light theme";
+  if (meta) meta.setAttribute("content", theme === "light" ? "#faf9f6" : "#0b0f19");
+}
+
+// --- Grid / List View Switcher ---
+function initJobsViewMode() {
+  setJobsViewMode(jobsViewMode, true);
+}
+
+function setJobsViewMode(mode, silent = false) {
+  jobsViewMode = mode === "grid" ? "grid" : "list";
+  try { localStorage.setItem("job_pilot_view_mode", jobsViewMode); } catch {}
+  document.querySelectorAll(".view-switch-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.layout === jobsViewMode);
+  });
+  ["jobs-list", "home-jobs-list"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle("jobs-grid-mode", jobsViewMode === "grid");
+  });
+  if (!silent) {
+    showToast(jobsViewMode === "grid" ? "⊞ Switched to 2-column grid view" : "☰ Switched to list view");
+  }
+}
+
+// --- Local-First Saved Bookmarks ---
+function persistSavedJobs() {
+  try {
+    localStorage.setItem("job_pilot_saved_jobs", JSON.stringify([...savedJobIds]));
+  } catch {}
+}
+
+function updateSavedCountUI() {
+  const countEl = document.getElementById("saved-jobs-count");
+  const pill = document.getElementById("saved-only-pill");
+  const count = savedJobIds.size;
+  if (countEl) countEl.textContent = String(count);
+  if (pill) {
+    pill.classList.toggle("active", savedOnlyFilter);
+    pill.innerHTML = `${savedOnlyFilter ? "★" : "☆"} Saved (<span id="saved-jobs-count">${count}</span>)`;
+  }
+}
+
+function toggleSaveJob(jobId) {
+  if (!jobId) return;
+  const wasSaved = savedJobIds.has(jobId);
+  if (wasSaved) savedJobIds.delete(jobId);
+  else savedJobIds.add(jobId);
+  persistSavedJobs();
+  updateSavedCountUI();
+  document.querySelectorAll(`[data-save-id="${CSS.escape(jobId)}"]`).forEach((btn) => {
+    btn.classList.toggle("is-saved", !wasSaved);
+    btn.textContent = !wasSaved ? "★ Saved" : "☆ Save";
+  });
+  showToast(!wasSaved ? "★ Saved locally to your browser" : "Removed from saved jobs");
+  if (savedOnlyFilter) applySortAndFilter();
+}
+
+function toggleSavedOnlyFilter() {
+  savedOnlyFilter = !savedOnlyFilter;
+  updateSavedCountUI();
+  applySortAndFilter();
+}
+
+async function shareJob(jobId) {
+  const job = allJobs.find((j) => j._id === jobId);
+  if (!job) return;
+  const url = job.job_url_direct || job.job_url || job.link || window.location.href;
+  const title = `${job.title || "Job"} @ ${job.company_name || job.company || "Company"}`;
+  try {
+    if (navigator.share) {
+      await navigator.share({ title, text: title, url });
+      return;
+    }
+    await navigator.clipboard.writeText(`${title} — ${url}`);
+    showToast("↗ Job link copied to clipboard");
+  } catch {
+    showToast("Could not copy link");
+  }
+}
 
 function loadFromLocalCache() {
   try {
@@ -180,6 +303,15 @@ function initNavigation() {
   document.querySelectorAll(".mobile-tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => switchView(btn.dataset.view));
   });
+
+  // Support PWA shortcut deep-links (e.g. /?view=jobs, /?view=outreach, /?view=history)
+  try {
+    const viewParam = new URLSearchParams(window.location.search).get("view");
+    const allowed = new Set(["dashboard", "jobs", "outreach", "history", "quotas"]);
+    if (viewParam && allowed.has(viewParam)) {
+      switchView(viewParam);
+    }
+  } catch {}
 }
 
 // --- Toggle Scanner Collapse ---
@@ -622,6 +754,11 @@ function applySortAndFilter() {
     });
   }
 
+  // 4d. Local-First Saved Bookmarks Filter
+  if (savedOnlyFilter) {
+    filtered = filtered.filter((j) => savedJobIds.has(j._id));
+  }
+
   // 5. Ranking & Sorting
   filtered.sort((a, b) => {
     const expA = getJobExperience(a);
@@ -803,6 +940,12 @@ function createJobCardHtml(job) {
         </button>
         <button class="btn btn-sm btn-outline btn-card-secondary" onclick="openJobFlow('${job._id}', 2)">
           📄 Resume
+        </button>
+        <button type="button" class="btn btn-sm btn-ghost btn-save-job ${savedJobIds.has(job._id) ? "is-saved" : ""}" data-save-id="${escHtml(job._id)}" onclick="toggleSaveJob('${job._id}')" title="Save locally in this browser">
+          ${savedJobIds.has(job._id) ? "★ Saved" : "☆ Save"}
+        </button>
+        <button type="button" class="btn btn-sm btn-ghost" onclick="shareJob('${job._id}')" title="Share or copy job link">
+          ↗ Share
         </button>
         ${directApplyUrl ? `
           <a href="${escHtml(directApplyUrl)}" target="_blank" rel="noopener" class="btn btn-sm btn-ghost" title="Apply directly on company / portal site">

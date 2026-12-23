@@ -1,16 +1,36 @@
 {
   "name": "Job Pilot",
   "short_name": "JobPilot",
-  "description": "AI-powered job search assistant",
+  "description": "AI-powered job search & outreach assistant",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
+  "background_color": "#faf9f6",
+  "theme_color": "#0b0f19",
   "icons": [
     {
       "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚀</text></svg>",
       "sizes": "any",
       "type": "image/svg+xml"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "All Jobs",
+      "short_name": "Jobs",
+      "description": "Browse, filter & bookmark scanned jobs",
+      "url": "/?view=jobs"
+    },
+    {
+      "name": "Outreach Radar",
+      "short_name": "Outreach",
+      "description": "Daily queue, follow-ups & founder lists",
+      "url": "/?view=outreach"
+    },
+    {
+      "name": "Application Tracker",
+      "short_name": "Tracker",
+      "description": "Track evaluated and applied roles",
+      "url": "/?view=history"
     }
   ]
 }

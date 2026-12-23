@@ -2666,3 +2666,298 @@ body {
   border-color: rgba(56, 189, 248, 0.5);
   color: #ffffff;
 }
+
+
+/* ==========================================================================
+   CARRERLIFT-INSPIRED UPGRADES:
+   - Warm Paper Light Theme ([data-theme="light"])
+   - Theme Toggle Button
+   - 2-Column Grid / List View Switcher
+   - Local-First Saved Bookmarks
+   - Editorial Serif + Tabular Monospace Typography Polish
+   ========================================================================== */
+
+/* Tabular monospace polish for numbers, counters & scores */
+.stat-val,
+.badge-count,
+.mobile-badge,
+.outreach-sent-counter,
+.outreach-stat-val,
+.badge-score-pill,
+#home-job-count,
+#total-jobs-count,
+#saved-jobs-count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Editorial italic serif accent on hero name */
+.welcome-hero .highlight-name {
+  font-family: 'Instrument Serif', Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  font-size: 1.18em;
+  letter-spacing: 0;
+}
+
+/* Theme toggle button in header */
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 1rem;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.theme-toggle-btn:hover {
+  border-color: var(--border-focus);
+  transform: translateY(-1px);
+}
+
+/* View mode controls & Grid/List switcher */
+.view-mode-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.view-switcher {
+  display: inline-flex;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 2px;
+  gap: 2px;
+}
+
+.view-switch-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: calc(var(--radius-md) - 2px);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.view-switch-btn:hover {
+  color: var(--text-primary);
+}
+
+.view-switch-btn.active {
+  background: var(--accent-primary);
+  color: #ffffff;
+}
+
+/* 2-Column Responsive Job Grid Mode */
+.jobs-list.jobs-grid-mode {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+@media (min-width: 860px) {
+  .jobs-list.jobs-grid-mode {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.jobs-list.jobs-grid-mode .job-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.jobs-list.jobs-grid-mode .card-bottom-actions {
+  margin-top: auto;
+}
+
+/* Local-first Saved bookmark button */
+.btn-save-job.is-saved,
+.saved-filter-pill.active {
+  color: #f59e0b !important;
+  border-color: rgba(245, 158, 11, 0.45) !important;
+  background: rgba(245, 158, 11, 0.12) !important;
+}
+
+/* Warm Paper Light Theme (inspired by Carrerlift) */
+:root[data-theme="light"] {
+  --bg-darkest: #f2f1ed;
+  --bg-base: #faf9f6;
+  --bg-surface: #f2f1ed;
+  --bg-surface-elevated: #ffffff;
+  --bg-card: #ffffff;
+  --bg-card-hover: #fbfbf9;
+
+  --border-subtle: #e7e5df;
+  --border-focus: rgba(37, 99, 235, 0.45);
+  --border-active: #2563eb;
+
+  --text-primary: #16181c;
+  --text-secondary: #5c5a54;
+  --text-muted: #76746e;
+  --text-inverted: #ffffff;
+
+  --accent-primary: #2563eb;
+  --accent-primary-hover: #1d4ed8;
+  --accent-cyan: #0f766e;
+  --accent-emerald: #15803d;
+  --accent-amber: #b45309;
+  --accent-rose: #dc2626;
+  --accent-purple: #6852aa;
+
+  --exp-entry-bg: #ddf4ef;
+  --exp-entry-color: #0f766e;
+  --exp-entry-border: rgba(15, 118, 110, 0.25);
+
+  --exp-mid-bg: #fef3c7;
+  --exp-mid-color: #b45309;
+  --exp-mid-border: rgba(180, 83, 9, 0.25);
+
+  --exp-senior-bg: #f3f0fc;
+  --exp-senior-color: #6852aa;
+  --exp-senior-border: rgba(104, 82, 170, 0.25);
+
+  --shadow-sm: 0 1px 2px rgba(22, 24, 28, 0.05);
+  --shadow-md: 0 4px 12px rgba(22, 24, 28, 0.08);
+  --shadow-lg: 0 12px 28px rgba(22, 24, 28, 0.12);
+  --shadow-glow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+:root[data-theme="light"] .app-header,
+:root[data-theme="light"] .mobile-bottom-nav {
+  background: rgba(250, 249, 246, 0.9);
+  border-color: #e7e5df;
+  box-shadow: 0 1px 0 rgba(22, 24, 28, 0.04);
+}
+
+:root[data-theme="light"] .brand-title {
+  background: none;
+  -webkit-text-fill-color: #16181c;
+  color: #16181c;
+}
+
+:root[data-theme="light"] .brand-tagline {
+  color: #2563eb;
+}
+
+:root[data-theme="light"] .nav-tabs {
+  background: #f2f1ed;
+  border-color: #e7e5df;
+}
+
+:root[data-theme="light"] .tab-btn:hover {
+  background: #e7e5df;
+  color: #16181c;
+}
+
+:root[data-theme="light"] .tab-btn.active {
+  background: #2563eb;
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+}
+
+:root[data-theme="light"] .candidate-chip {
+  background: #ffffff;
+  border-color: #e7e5df;
+  color: #5c5a54;
+}
+
+:root[data-theme="light"] .candidate-role-badge {
+  background: #dce6fd;
+  color: #1d4ed8;
+}
+
+:root[data-theme="light"] .welcome-hero,
+:root[data-theme="light"] .stat-card,
+:root[data-theme="light"] .scanner-card,
+:root[data-theme="light"] .filter-panel,
+:root[data-theme="light"] .job-card,
+:root[data-theme="light"] .kit-card,
+:root[data-theme="light"] .step-section-box,
+:root[data-theme="light"] .outreach-goal-panel,
+:root[data-theme="light"] .outreach-stat-chip,
+:root[data-theme="light"] .outreach-engine-bar,
+:root[data-theme="light"] .habits-banner,
+:root[data-theme="light"] .empty-state {
+  background: #ffffff;
+  border-color: #e7e5df;
+  box-shadow: var(--shadow-sm);
+}
+
+:root[data-theme="light"] .job-card:hover {
+  background: #fbfbf9;
+  border-color: #c7d6fa;
+  box-shadow: var(--shadow-md);
+}
+
+:root[data-theme="light"] .styled-select,
+:root[data-theme="light"] .search-input,
+:root[data-theme="light"] .ranking-dropdown,
+:root[data-theme="light"] .composer-textarea {
+  background: #faf9f6;
+  border-color: #d4d1c9;
+  color: #16181c;
+}
+
+:root[data-theme="light"] .filter-pill,
+:root[data-theme="light"] .radar-pill,
+:root[data-theme="light"] .summary-pill,
+:root[data-theme="light"] .btn-outline,
+:root[data-theme="light"] .btn-ghost {
+  background: #f2f1ed;
+  border-color: #e7e5df;
+  color: #16181c;
+}
+
+:root[data-theme="light"] .filter-pill.active {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+:root[data-theme="light"] .modal-dialog {
+  background: #fbfbf9;
+  border-color: #d4d1c9;
+  color: #16181c;
+}
+
+:root[data-theme="light"] .modal-header-sticky,
+:root[data-theme="light"] .modal-footer-sticky {
+  background: #ffffff;
+  border-color: #e7e5df;
+}
+
+:root[data-theme="light"] .composer-context-box,
+:root[data-theme="light"] .doc-preview-table th {
+  background: #f2f1ed;
+  border-color: #e7e5df;
+  color: #16181c;
+}
+
+:root[data-theme="light"] .doc-preview-table td {
+  border-color: #e7e5df;
+}
+
+:root[data-theme="light"] .btn-flow-primary {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+:root[data-theme="light"] .btn-save-job.is-saved,
+:root[data-theme="light"] .saved-filter-pill.active {
+  color: #b45309 !important;
+  border-color: rgba(180, 83, 9, 0.35) !important;
+  background: #fef3c7 !important;
+}

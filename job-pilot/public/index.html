@@ -11,12 +11,15 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚀</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap">
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <noscript>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   </noscript>
-  <link rel="stylesheet" href="/style.css?v=20261221d">
+  <script>
+    (function(){try{var t=localStorage.getItem('job_pilot_theme');if(t==='light'||t==='dark'){document.documentElement.setAttribute('data-theme',t);}}catch(e){}})();
+  </script>
+  <link rel="stylesheet" href="/style.css?v=20261224a">
 </head>
 <body>
   <!-- Top Glass Header Navigation -->
@@ -61,6 +64,9 @@
           <span class="tab-text">Quotas</span>
         </button>
       </nav>
+      <button id="theme-toggle-btn" class="theme-toggle-btn" type="button" onclick="toggleTheme()" aria-label="Switch color theme" title="Switch to warm paper light theme">
+        <span id="theme-toggle-icon">☀️</span>
+      </button>
     </div>
   </header>
 
@@ -288,6 +294,15 @@
               <option value="posted-oldest">⌛ Date Posted: Oldest on Top</option>
               <option value="company-az">🏢 Company Name: A to Z</option>
             </select>
+          </div>
+          <div class="view-mode-controls">
+            <button id="saved-only-pill" type="button" class="filter-pill saved-filter-pill" onclick="toggleSavedOnlyFilter()" title="Show locally bookmarked jobs">
+              ☆ Saved (<span id="saved-jobs-count">0</span>)
+            </button>
+            <div class="view-switcher" role="group" aria-label="Jobs layout">
+              <button type="button" class="view-switch-btn active" data-layout="list" onclick="setJobsViewMode('list')" title="List view">☰ List</button>
+              <button type="button" class="view-switch-btn" data-layout="grid" onclick="setJobsViewMode('grid')" title="2-column Grid view">⊞ Grid</button>
+            </div>
           </div>
         </div>
 
@@ -981,6 +996,6 @@
   <!-- Toast Notification Container -->
   <div id="toast-container" class="toast-container"></div>
 
-  <script src="/app.js?v=20261221d"></script>
+  <script src="/app.js?v=20261224a"></script>
 </body>
 </html>
